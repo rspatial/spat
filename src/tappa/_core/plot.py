@@ -1243,15 +1243,12 @@ def _resolve_color_by_attr(
         return None, None, None
     import matplotlib.colors as mc
 
-    try:
-        from .values import vect_values
-        df = vect_values(v)
-    except Exception:
-        return None, None, None
+    from .values import _vect_values
+    df = _vect_values(v)
     cols = list(df.columns) if hasattr(df, "columns") else []
     col_name = y if isinstance(y, str) else (cols[int(y)] if cols else None)
     if col_name is None or col_name not in cols:
-        return None, None, None
+        raise ValueError(f"plot: there is no attribute {y!r}")
     values = df[col_name].tolist()
 
     if palette is None:
@@ -1346,7 +1343,7 @@ def _plot_spatvector(
                 kw["c"] = [face_colors[g - 1] for g in geom_ids]
                 kw.pop("color", None)
             else:
-                kw.setdefault("color", "black")
+                kw.setdefault("color", col if col is not None else "black")
             ax_.scatter(xs, ys, **kw)
 
     elif gtype == "lines":
@@ -1359,6 +1356,8 @@ def _plot_spatvector(
             kw = dict(kw_base)
             if face_colors is not None:
                 kw["color"] = face_colors[gid - 1]
+            elif col is not None:
+                kw["color"] = col[gid - 1] if isinstance(col, (list, tuple)) else col
             else:
                 kw.setdefault("color", "black")
             ax_.plot(xs, ys, **kw)

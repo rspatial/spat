@@ -20,6 +20,11 @@
 #include "gdal_priv.h"
 #include "ogr_api.h"
 #include "cpl_conv.h"
+#include "cpl_vsi.h"
+#include "ogr_srs_api.h"
+#include "geos_c.h"
+#include "proj.h"
+#include "gdalio.h"
 
 namespace py = pybind11;
 
@@ -168,6 +173,125 @@ static bool addWKB(SpatVector* x, py::list wkb) {
 }
 
 
+// ── Library functions (in RcppFunctions.cpp for R) ──────────────────────────
+
+static std::vector<std::string> charpp2vect(char **cp) {
+    std::vector<std::string> out;
+    if (cp == nullptr) return out;
+    for (size_t i = 0; cp[i] != nullptr; i++) out.push_back(cp[i]);
+    return out;
+}
+
+static std::vector<std::vector<std::string>> gdal_drivers() {
+    size_t n = GetGDALDriverManager()->GetDriverCount();
+    std::vector<std::vector<std::string>> s(6, std::vector<std::string>(n));
+    for (size_t i = 0; i < n; i++) {
+        GDALDriver *d = GetGDALDriverManager()->GetDriver(static_cast<int>(i));
+        const char *ss = d->GetDescription();
+        if (ss != nullptr) s[0][i] = ss;
+        ss = d->GetMetadataItem(GDAL_DMD_LONGNAME);
+        if (ss != nullptr) s[5][i] = ss;
+        auto flag = [&](const char *key) {
+            const char *v = d->GetMetadataItem(key);
+            return static_cast<int>(v != nullptr && CPLTestBool(v));
+        };
+        s[1][i] = std::to_string(flag(GDAL_DCAP_RASTER));
+        s[2][i] = std::to_string(flag(GDAL_DCAP_VECTOR));
+        s[3][i] = std::to_string(flag(GDAL_DCAP_CREATE) + flag(GDAL_DCAP_CREATECOPY));
+        s[4][i] = std::to_string(flag(GDAL_DCAP_VIRTUALIO));
+    }
+    return s;
+}
+
+static void add_library_functions(py::module_ &m) {
+    m.def("gdal_version", []() { return std::string(GDALVersionInfo("RELEASE_NAME")); });
+    m.def("geos_version", []() { return std::string(GEOS_VERSION); });
+    m.def("proj_version", []() {
+        return std::to_string(PROJ_VERSION_MAJOR) + "." +
+               std::to_string(PROJ_VERSION_MINOR) + "." +
+               std::to_string(PROJ_VERSION_PATCH);
+    });
+    m.def("have_TBB", []() {
+#ifdef HAVE_TBB
+        return true;
+#else
+        return false;
+#endif
+    });
+    m.def("gdal_drivers", &gdal_drivers);
+    m.def("gdal_getconfig", [](const std::string &option) {
+        const char *v = CPLGetConfigOption(option.c_str(), nullptr);
+        return std::string(v == nullptr ? "" : v);
+    });
+    m.def("gdal_setconfig", [](const std::string &option, const std::string &value) {
+        CPLSetConfigOption(option.c_str(), value.empty() ? nullptr : value.c_str());
+    });
+    m.def("gdal_get_cache", []() {
+        return static_cast<double>(GDALGetCacheMax64() / 1024 / 1024);
+    });
+    m.def("gdal_set_cache", [](double mb) {
+        GDALSetCacheMax64(static_cast<GIntBig>(mb) * 1024 * 1024);
+    });
+    m.def("clear_vsi_cache", []() { VSICurlClearCache(); });
+    m.def("gdalinfo", &gdalinfo);
+    m.def("gdalMDinfo", &gdalMDinfo);
+    m.def("sdinfo", &sdinfo);
+    m.def("get_metadata", &get_metadata);
+    m.def("get_metadata_sds", &get_metadata_sds);
+
+    m.def("same_srs", [](const std::string &x, const std::string &y) {
+        std::string msg;
+        SpatSRS srs;
+        if (!srs.set(x, msg)) return false;
+        return srs.is_same(y, false);
+    });
+    m.def("linear_units", [](const std::string &s) {
+        std::string msg;
+        SpatSRS srs;
+        if (!srs.set(s, msg)) return static_cast<double>(NAN);
+        return srs.to_meter();
+    });
+    m.def("get_proj_paths", []() {
+        char **cp = OSRGetPROJSearchPaths();
+        std::vector<std::string> out = charpp2vect(cp);
+        CSLDestroy(cp);
+        return out;
+    });
+    m.def("set_proj_paths", [](const std::vector<std::string> &paths, bool with_proj) {
+        if (paths.empty()) return false;
+        std::vector<const char *> cp;
+        for (const auto &p : paths) cp.push_back(p.c_str());
+        cp.push_back(nullptr);
+        if (with_proj) {
+            proj_context_set_search_paths(PJ_DEFAULT_CTX, static_cast<int>(paths.size()), cp.data());
+        } else {
+            OSRSetPROJSearchPaths(cp.data());
+        }
+        return true;
+    });
+    // enable: -1 = return the current status; 0 = disable; 1 = enable
+    m.def("proj_network", [](int enable, const std::string &url) {
+        std::string s;
+#if PROJ_VERSION_MAJOR > 7 || (PROJ_VERSION_MAJOR == 7 && PROJ_VERSION_MINOR >= 1)
+        if (enable == -1) {
+            return std::to_string(proj_context_is_network_enabled(PJ_DEFAULT_CTX));
+        }
+        proj_context_set_enable_network(PJ_DEFAULT_CTX, enable);
+#if GDAL_VERSION_NUM >= 3040000
+        OSRSetPROJEnableNetwork(enable);
+#endif
+        if (enable == 1) {
+            if (url.size() > 5) {
+                proj_context_set_url_endpoint(PJ_DEFAULT_CTX, url.c_str());
+            }
+            s = proj_context_get_url_endpoint(PJ_DEFAULT_CTX);
+        }
+#endif
+        return s;
+    });
+}
+
+
 // ── Module definition ───────────────────────────────────────────────────────
 PYBIND11_MODULE(_terra, m) {
     m.doc() = "terra: Python bindings for the terra geospatial C++ library";
@@ -177,6 +301,8 @@ PYBIND11_MODULE(_terra, m) {
     OGRRegisterAll();
     CPLSetConfigOption("GDAL_MAX_BAND_COUNT", "9999999");
     CPLSetConfigOption("OGR_CT_FORCE_TRADITIONAL_GIS_ORDER", "YES");
+
+    add_library_functions(m);
 
 
     // ── SpatTime_v ──────────────────────────────────────────────────────────
@@ -245,8 +371,17 @@ PYBIND11_MODULE(_terra, m) {
 
 
     // ── SpatOptions ─────────────────────────────────────────────────────────
+    // new objects start with the user's defaults, see tappa.options()
+    static SpatOptions default_options;
+    m.def("default_options", []() { return &default_options; },
+          py::return_value_policy::reference);
+
     py::class_<SpatOptions>(m, "SpatOptions")
-        .def(py::init<>())
+        .def(py::init([]() {
+            std::unique_ptr<SpatOptions> opt(new SpatOptions(default_options));
+            opt->tmpfile = "";
+            return opt;
+        }))
         .def("deepcopy", &SpatOptions::deepCopy)
         .def_readwrite("parallel",      &SpatOptions::parallel)
         .def_readwrite("metadata",      &SpatOptions::tags)
@@ -584,6 +719,10 @@ PYBIND11_MODULE(_terra, m) {
         .def("cross_dateline",         &SpatVector::cross_dateline)
         .def("fix_lonlat_overflow",    &SpatVector::fix_lonlat_overflow)
         .def("densify",      &SpatVector::densify)
+        .def("furthest_distance", &SpatVector::furthest_distance)
+        .def("snap_to",      &SpatVector::snap_to)
+        .def("corrected_centroid", &SpatVector::corrected_centroid)
+        .def("as_network",   &SpatVector::as_network)
         .def("round",        &SpatVector::round)
         .def("make_CCW",     &SpatVector::make_CCW)
 
@@ -593,12 +732,40 @@ PYBIND11_MODULE(_terra, m) {
         .def("polyhedron",       &SpatVector::polyhedron)
     ;
 
+    // ── SpatNetwork ─────────────────────────────────────────────────────────
+    py::class_<SpatNetwork>(m, "SpatNetwork")
+        .def(py::init<>())
+        .def("deepcopy",     &SpatNetwork::deepCopy)
+        .def("show",         &SpatNetwork::show)
+        .def("has_error",    &SpatNetwork::hasError)
+        .def("has_warning",  &SpatNetwork::hasWarning)
+        .def("getError",     &SpatNetwork::getError)
+        .def("getWarnings",  &SpatNetwork::getWarnings)
+        .def("nnodes",       &SpatNetwork::nnodes)
+        .def("nedges",       &SpatNetwork::nedges)
+        .def("as_nodes",     &SpatNetwork::as_nodes)
+        .def("as_edges",     &SpatNetwork::as_edges)
+        .def("buildFromComponents", &SpatNetwork::buildFromComponents)
+        .def("write_gnm",    &SpatNetwork::write_gnm)
+        .def("read_gnm",     &SpatNetwork::read_gnm)
+        .def("shortest_paths", &SpatNetwork::shortest_paths)
+        .def("isDirected",   &SpatNetwork::isDirected)
+        .def("isWeighted",   &SpatNetwork::isWeighted)
+        .def("getWeights",   &SpatNetwork::getWeights)
+        .def("setWeights",   &SpatNetwork::setWeights)
+        .def("clearWeights", &SpatNetwork::clearWeights)
+        .def("get_crs",      &SpatNetwork::getSRS)
+        .def("set_crs",      &SpatNetwork::setSRS)
+        .def_property_readonly("extent", &SpatNetwork::getExtent)
+    ;
+
 
     // ── SpatVectorProxy ─────────────────────────────────────────────────────
     py::class_<SpatVectorProxy>(m, "SpatVectorProxy")
         .def(py::init<>())
         .def_readwrite("v",  &SpatVectorProxy::v)
         .def("deepcopy",     &SpatVectorProxy::deepCopy)
+        .def("show",         &SpatVectorProxy::show)
     ;
 
 
@@ -624,6 +791,15 @@ PYBIND11_MODULE(_terra, m) {
         .def("getLyrTags",  &SpatRaster::getLyrTags)
         .def("getAllFiles",  &SpatRaster::getAllFiles)
         .def("getFileBlocksize", &SpatRaster::getFileBlocksize)
+        .def("getMetadata", &SpatRaster::getMetadata)
+        .def("nlyrBySource",&SpatRaster::nlyrBySource)
+        .def("getBands",    &SpatRaster::getBands)
+        .def("has_geoloc",  &SpatRaster::has_geoloc)
+        .def("has_gcps",    &SpatRaster::has_gcps)
+        .def("geoloc_srs",  &SpatRaster::geoloc_srs)
+        .def("geoloc_x",    &SpatRaster::geoloc_x)
+        .def("geoloc_y",    &SpatRaster::geoloc_y)
+        .def("make_vrt",    &SpatRaster::make_vrt)
 
         .def("sources_to_disk", &SpatRaster::sources_to_disk)
         .def("mem_needs",       &SpatRaster::mem_needs)
@@ -704,18 +880,13 @@ PYBIND11_MODULE(_terra, m) {
         .def_property_readonly("hasDepth", &SpatRaster::hasDepth)
         .def_property_readonly("hasTime",  &SpatRaster::hasTime)
         .def_property_readonly("time_raw", &SpatRaster::getTime)
-        .def(
-            "time",
-            [](SpatRaster &r, const std::string &format) {
-                py::object getTime = py::module_::import("tappa.time").attr("getTime");
-                return getTime(py::cast(r), py::str(format));
-            },
-            py::arg("format") = std::string(""))
         .def_property_readonly("timestep", &SpatRaster::getTimeStep)
         .def_property_readonly("timezone", &SpatRaster::getTimeZone)
 
         .def("setTime",       &SpatRaster::setTime)
         .def("setDepth",      &SpatRaster::setDepth)
+        .def("setDepthName",  &SpatRaster::setDepthName)
+        .def("setDepthUnit",  &SpatRaster::setDepthUnit)
         .def("setUnit",       &SpatRaster::setUnit)
         .def("getUnit",       &SpatRaster::getUnit)
         .def("getDepth",      &SpatRaster::getDepth)
@@ -974,7 +1145,10 @@ PYBIND11_MODULE(_terra, m) {
         .def("zonal_poly",   &SpatRaster::zonal_poly)
         .def("zonal_poly_table",   &SpatRaster::zonal_poly_table)
         .def("zonal_poly_weighted",&SpatRaster::zonal_poly_weighted)
+        .def("roll",         &SpatRaster::roll)
         .def("watershed2",   &SpatRaster::watershed2)
+        .def("d8ltd",        &SpatRaster::d8ltd)
+        .def("pitfillerm",   &SpatRaster::pitfillerm)
         .def("pitfinder2",   &SpatRaster::pitfinder2)
         .def("NIDP2",        &SpatRaster::NIDP2)
         .def("flowAccu2",    &SpatRaster::flowAccu2)

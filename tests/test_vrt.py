@@ -1,7 +1,7 @@
 """
 Tests ported from inst/tinytest/test_vrt.R
 
-Covers VRT creation via sprc.make_vrt().
+Covers VRT creation via sprc.vrt().
 """
 import pytest
 
@@ -26,7 +26,7 @@ class TestVrt:
 
         vrt_file = str(tmp_path / "test.vrt")
         rc = pt.sprc([f1, f2])
-        vrt_path = rc.make_vrt(options=["-separate"], filename=vrt_file, overwrite=True)
+        vrt_path = rc.vrt(options=["-separate"], filename=vrt_file, overwrite=True, return_filename=True)
         x = pt.rast(vrt_path)
 
         assert x.nlyr == 2

@@ -193,17 +193,37 @@ def focal(
     if not callable(fun):
         raise ValueError(f"Unknown focal function: {fun!r}")
 
+    if expand:
+        raise ValueError("focal: expand=True is only available for built-in functions")
+    policy = na_policy.lower()
+    _na_policy_to_cpp(policy, na_rm)  # check
+    from .app import _rast_from_cells
+    from .names import _cpp_layer_names
     from .values import focal_values
-    fv = focal_values(x, wmat, 0, x.nrow(), fillvalue)
-    nr, nc_ = x.nrow(), x.ncol()
-    n_w = wmat[0] * wmat[1]
-    fv_np = np.array(fv, dtype=float).reshape(nr * nc_, n_w)
-    result = np.array([fun(fv_np[i]) for i in range(nr * nc_)], dtype=float)
 
-    from .rast import rast
-    out = rast(x)
-    out.setValues(result.tolist(), _opt())
-    return out
+    weights = np.asarray(wvals, dtype=float)
+    use = ~np.isnan(weights)
+    opt = _opt()
+    out, nout = [], 1
+    for i in range(x.nlyr()):
+        lyr = x.subset([i], opt)
+        v = focal_values(lyr, wmat, 0, x.nrow(), fillvalue)
+        old = v[:, (wmat[0] // 2) * wmat[1] + wmat[1] // 2]
+        v = v[:, use] * weights[use]
+        if na_rm:
+            r = [fun(row[~np.isnan(row)]) if not np.isnan(row).all() else None for row in v]
+            nout = max([1] + [np.size(j) for j in r if j is not None])
+            r = [np.full(nout, np.nan) if j is None else np.ravel(j) for j in r]
+        else:
+            r = [np.ravel(fun(row)) for row in v]
+        r = np.array(r, dtype=float).reshape(len(v), -1)
+        if policy != "all":
+            keep = ~np.isnan(old) if policy == "only" else np.isnan(old)
+            r[keep] = old[keep][:, None]
+        out.append(r)
+    out = np.hstack(out)
+    nms = _cpp_layer_names(x) if out.shape[1] == x.nlyr() else None
+    return _rast_from_cells(x, out, filename, overwrite, names=nms)
 
 
 # ---------------------------------------------------------------------------

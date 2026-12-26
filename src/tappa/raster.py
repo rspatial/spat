@@ -41,7 +41,16 @@ from ._core import (
 )
 from ._core.rast import rast as _rast
 from ._terra import SpatRaster as _CppRaster
-from ._wrap import SpatObject, method, prop, public, unwrap, wrap
+from ._methods import (
+    local as _local,
+    maps as _maps,
+    metadata as _metadata,
+    model as _model,
+    ncdf as _ncdf,
+    raster as _raster,
+    zonal as _zonal_methods,
+)
+from ._wrap import SpatObject, method, plain, prop, public, unwrap, wrap
 
 
 def _operator(oper: str, reverse: bool = False):
@@ -116,6 +125,12 @@ class SpatRaster(SpatObject):
     is_rotated = prop(_generics.is_rotated)
     is_flipped = prop(_generics.is_flipped)
     compare_geom = method(_values.compare_geom)
+    all_equal = plain(_raster.all_equal)
+    identical = plain(_raster.identical)
+    size = prop(lambda x: int(x.size()), doc="The number of values: cells times layers.")
+    linear_units = prop(_metadata._linear_units, doc=(
+        "The size of the unit of the coordinate reference system in m; for example 1000 if the "
+        "coordinates are in km. It is 0 for longitude/latitude, and NaN if it is not known."))
 
     # ── names and other metadata ────────────────────────────────────────────
 
@@ -152,6 +167,28 @@ class SpatRaster(SpatObject):
     minmax = method(_values.min_max)
     set_minmax = method(_values.set_min_max)
 
+    units = prop(_metadata._get_units, _metadata._set_units, doc="The unit of the values of each layer.")
+    depth = prop(_metadata._get_depth, _metadata._set_depth,
+                 doc="The depth (or elevation) of each layer; or None.")
+    depth_name = prop(lambda x: x.getDepthName(), _metadata._set_depth_name,
+                      doc="The name of the depth dimension.")
+    depth_unit = prop(lambda x: x.getDepthUnit(), _metadata._set_depth_unit,
+                      doc="The unit of depth.")
+    fill_time = plain(_raster.fill_time)
+
+    meta = plain(_metadata.meta)
+    metags = plain(_metadata.metags)
+    set_metags = plain(_metadata.set_metags)
+    describe = plain(_metadata.describe)
+    source_info = plain(_metadata.source_info)
+    file_blocksize = prop(_metadata._file_blocksize, doc=(
+        "The number of rows and columns of the blocks in the file of each layer."))
+    has_geoloc = prop(_metadata._has_geoloc, doc="Do the data sources have geolocation arrays?")
+    geoloc = plain(_metadata.geoloc)
+    na_flag = prop(_raster._get_na_flag, _raster._set_na_flag, doc=(
+        "The number that represents a missing value in the file of each data source. Set this if "
+        "the file does not have this information (correctly)."))
+
     # ── values ──────────────────────────────────────────────────────────────
 
     values = method(_values.values)
@@ -162,6 +199,10 @@ class SpatRaster(SpatObject):
     as_matrix = method(_coerce.as_matrix)
     as_data_frame = method(_coerce.as_data_frame)
     subset = method(_subset._subset_rast)
+    add = plain(_raster.add)
+    split = plain(_raster.split)
+    to_memory = plain(_raster.to_memory)
+    unique = plain(_raster.unique)
 
     def __getitem__(self, key: Any) -> Any:
         return wrap(_subset._spatraster_getitem(self._ptr, key))
@@ -220,6 +261,7 @@ class SpatRaster(SpatObject):
     divide = method(_generics.divide)
     is_in = method(_stats.is_in)
     match = method(_stats.match_rast)
+    fill_holes = plain(_raster.fill_holes)
 
     # ── math and summaries across layers ────────────────────────────────────
 
@@ -247,6 +289,7 @@ class SpatRaster(SpatObject):
     stdev = method(_arith.stdev_rast)
     quantile = method(_generics.quantile_raster)
     weighted_mean = method(_generics.weighted_mean)
+    nany = plain(_raster.nany)
     which_max = method(_arith.which_max)
     which_min = method(_arith.which_min)
     which_lyr = method(_arith.which_lyr)
@@ -282,10 +325,26 @@ class SpatRaster(SpatObject):
     get_tile_extents = method(_tile_apply.get_tile_extents)
     make_tiles = method(_tile_apply.make_tiles)
 
+    chunk = plain(_raster.chunk)
+    mem_info = plain(_raster.mem_info)
+
+    # ── models ──────────────────────────────────────────────────────────────
+
+    predict = plain(_model.predict)
+    interpolate = plain(_model.interpolate)
+    regress = plain(_model.regress)
+    k_means = plain(_model.k_means)
+    princomp = plain(_model.princomp)
+    prcomp = plain(_model.prcomp)
+    interp_near = plain(_local.interp_near)
+    interp_idw = plain(_local.interp_idw)
+
     # ── neighborhoods, terrain and distance ─────────────────────────────────
 
     focal = method(_focal.focal)
     focal3d = method(_focal.focal3d)
+    focal_pairs = plain(_local.focal_pairs)
+    focal_reg = plain(_local.focal_reg)
     boundaries = method(_generics.boundaries)
     patches = method(_generics.patches)
     sieve = method(_generics.sieve)
@@ -293,6 +352,10 @@ class SpatRaster(SpatObject):
     shade = method(_generics.shade)
     flow_accumulation = method(_flow_accumulation.flow_accumulation)
     pitfinder = method(_pitfinder.pitfinder)
+    pitfiller = plain(_raster.pitfiller)
+    flow_dir = plain(_raster.flow_dir)
+    watershed = plain(_raster.watershed)
+    viewshed = plain(_raster.viewshed)
     nidp = method(_generics.nidp)
     surf_area = method(_generics.surf_area)
     cell_size = method(_generics.cell_size)
@@ -300,11 +363,14 @@ class SpatRaster(SpatObject):
     distance = method(_distance._distance_rast)
     cost_dist = method(_distance.cost_dist)
     grid_dist = method(_distance.grid_dist)
+    direction = plain(_raster.direction)
+    best_match = plain(_raster.best_match)
+    dist_values = plain(_raster.dist_values)
 
     # ── summarize to a table or number ──────────────────────────────────────
 
     global_ = method(_arith.global_)
-    zonal = method(_zonal.zonal)
+    zonal = plain(_zonal_methods.zonal)
     freq = method(_freq.freq)
     crosstab = method(_crosstab.crosstab)
     expanse = method(_zonal.expanse)
@@ -322,6 +388,7 @@ class SpatRaster(SpatObject):
     extract = method(_extract.extract)
     extract_xy = method(_extract.extract_xy)
     extract_range = method(_generics.extract_range)
+    extract_along = plain(_raster.extract_along)
     spat_sample = method(_sample.spat_sample)
 
     # ── cells and coordinates ───────────────────────────────────────────────
@@ -335,6 +402,14 @@ class SpatRaster(SpatObject):
     cell_from_row_col = method(_cells.cell_from_row_col)
     xy_from_cell = method(_cells.xy_from_cell)
     row_col_from_cell = method(_cells.row_col_from_cell)
+    x_from_col = plain(_raster.x_from_col)
+    y_from_row = plain(_raster.y_from_row)
+    x_from_cell = plain(_raster.x_from_cell)
+    y_from_cell = plain(_raster.y_from_cell)
+    row_from_cell = plain(_raster.row_from_cell)
+    col_from_cell = plain(_raster.col_from_cell)
+    cell_from_row_col_combine = plain(_raster.cell_from_row_col_combine)
+    row_col_combine = plain(_raster.row_col_combine)
 
     # ── categories and colors ───────────────────────────────────────────────
 
@@ -348,9 +423,17 @@ class SpatRaster(SpatObject):
     drop_levels = method(_levels.drop_levels)
     concats = method(_levels.concats)
     catalyze = method(_levels.catalyze)
+    simplify_levels = plain(_raster.simplify_levels)
+    combine_levels = plain(_raster.combine_levels)
     has_colors = prop(_levels.has_colors)
     coltab = method(_levels.coltab)
     set_coltab = method(_levels.set_coltab)
+    rgb = prop(_raster._get_rgb, _raster._set_rgb, doc=(
+        "The (0-based) numbers of the layers with the red, green, blue (and alpha) channels of an "
+        "image; or None."))
+    has_rgb = prop(lambda x: x.rgbtype == "rgb", doc="Are there layers with RGB channels?")
+    set_rgb = plain(_raster.set_rgb)
+    colorize = plain(_raster.colorize)
 
     # ── vector data ─────────────────────────────────────────────────────────
 
@@ -364,6 +447,9 @@ class SpatRaster(SpatObject):
         return wrap(_rasterize.rasterize(unwrap(x), self._ptr, *args, **kwargs))
 
     is_related = method(_relate.is_related)
+    relate = method(_relate.relate)
+    centroids = plain(_raster.centroids)
+    as_contour = plain(_raster.as_contour)
     as_polygons = method(_coerce.as_polygons)
     as_lines = method(_coerce.as_lines)
     as_points = method(_coerce.as_points)
@@ -372,6 +458,7 @@ class SpatRaster(SpatObject):
     # ── read and write ──────────────────────────────────────────────────────
 
     write = method(_write._write_raster)
+    write_cdf = plain(_ncdf.write_cdf)
     update = method(_write.update)
     read_values = method(_write.read_values)
     blocks = method(_write.blocks)
@@ -383,6 +470,19 @@ class SpatRaster(SpatObject):
 
     plot = method(_plot.plot)
     plot_rgb = method(_plot.plot_rgb)
+    panel = plain(_maps.panel)
+    image = plain(_maps.image)
+    contour = plain(_maps.contour)
+    persp = plain(_maps.persp)
+    hist = plain(_maps.hist)
+    density = plain(_maps.density)
+    boxplot = plain(_maps.boxplot)
+    barplot = plain(_maps.barplot)
+    pairs = plain(_maps.pairs)
+    zoom = plain(_maps.zoom)
+    animate = plain(_maps.animate)
+    inset = plain(_maps.inset)
+    as_arrows = plain(_maps.as_arrows)
 
     # ── operators ───────────────────────────────────────────────────────────
 

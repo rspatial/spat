@@ -73,6 +73,11 @@ def _rast_from_file(
     guess_crs: bool = True,
     domains: Optional[List[str]] = None,
     md: Optional[bool] = None,
+    lyrs: Any = None,
+    win: Any = None,
+    snap: str = "near",
+    raw: bool = False,
+    dims: Optional[List[int]] = None,
 ) -> SpatRaster:
     """Single-file raster using the C++ constructor (see R ``rast(character)``)."""
     f = [path]
@@ -81,7 +86,11 @@ def _rast_from_file(
     if opts is None:
         opts = []
     if domains is None:
-        domains = []
+        domains = [""]
+
+    if raw:
+        opts = [*([opts] if isinstance(opts, str) else opts), "so=false"]
+    drivers, opts, domains = ([i] if isinstance(i, str) else list(i) for i in (drivers, opts, domains))
 
     if md is None:
         md_int = 2
@@ -107,13 +116,23 @@ def _rast_from_file(
         0,
         drivers,
         opts,
-        [],
+        [int(i) for i in dims or []],
         noflip,
         guess_crs,
         domains,
         md_int,
     )
-    return messages(r, "rast")
+    messages(r, "rast")
+    if lyrs is not None:
+        from .subset import _subset_rast
+        r = _subset_rast(r, [lyrs] if isinstance(lyrs, (int, str)) else list(lyrs))
+    if win is not None:
+        from .extent import ext
+        from .generics import ext_align
+        r = messages(r, "rast")
+        r.setWindow(ext_align(ext(win), r, snap))
+        messages(r, "rast")
+    return r
 
 
 def rast(
@@ -122,7 +141,7 @@ def rast(
     subds: Optional[Union[int, str]] = None,
     nrows: int = 180,
     ncols: int = 360,
-    nlyrs: int = 1,
+    nlyrs: Optional[int] = None,
     xmin: float = -180.0,
     xmax: float = 180.0,
     ymin: float = -90.0,
@@ -133,6 +152,16 @@ def rast(
     vals: Any = None,
     names: Optional[Union[str, Sequence[str]]] = None,
     md: Optional[bool] = None,
+    lyrs: Any = None,
+    win: Any = None,
+    snap: str = "near",
+    drivers: Optional[List[str]] = None,
+    opts: Optional[List[str]] = None,
+    raw: bool = False,
+    noflip: bool = False,
+    guess_crs: bool = True,
+    domains: Optional[List[str]] = None,
+    dims: Optional[List[int]] = None,
     **kwargs: Any,
 ) -> SpatRaster:
     """
@@ -144,7 +173,13 @@ def rast(
     **From a file path** (``x`` is ``str``): open with GDAL.  Use *subds* to
     select a subdataset by 0-based index or name (e.g. ``subds='t2m'``).
     Set *md* to ``True`` or ``False`` to control multidimensional handling
-    for NetCDF files (``None`` lets terra decide).
+    for NetCDF files (``None`` lets terra decide). Other arguments for files are
+    *lyrs* (the layers to use: 0-based numbers, or names), *win* (an extent to
+    set as window, aligned as specified with *snap*), *drivers* (the GDAL drivers
+    to consider), *opts* (GDAL open options), *raw* (ignore scale and offset),
+    *noflip* (do not flip a raster that seems to be upside down), *guess_crs*,
+    *domains* (metadata domains to read), and *dims* (the order of the dimensions
+    of multidimensional data).
 
     **From a list of paths** (``x`` is a list of ``str``): combine sources.
 
@@ -152,7 +187,9 @@ def rast(
     stack the inputs into a single multi-source SpatRaster, mirroring
     R ``c(r1, r2, r3)``. All inputs must share the same geometry.
 
-    **From** :class:`SpatRaster`: return ``deepcopy``.
+    **From** :class:`SpatRaster`: an empty raster with the same geometry. It
+    has the same number of layers, unless *nlyrs* is used. Use *vals* and
+    *names* to set the values and names. Use ``r.copy()`` to make a copy.
 
     **From** :class:`SpatExtent`: use extent as bounding box for a new empty raster.
 
@@ -172,13 +209,35 @@ def rast(
         unknown = ", ".join(sorted(kwargs))
         raise TypeError(f"rast: unexpected keyword argument(s): {unknown}")
 
-    # --- SpatRaster (copy) ---
+    file_args = dict(subds=subds, md=md, lyrs=lyrs, win=win, snap=snap, drivers=drivers, opts=opts,
+                     raw=raw, noflip=noflip, guess_crs=guess_crs, domains=domains, dims=dims)
+
+    # --- SpatRaster: a template ---
     if isinstance(x, SpatRaster):
-        return messages(x.deepcopy(), "rast")
+        nl = x.nlyr() if nlyrs is None else int(round(nlyrs))
+        r = messages(x.geometry(nl, False, True, False, False), "rast")
+        if nl != x.nlyr():
+            r.names = ["lyr.1"] if nl == 1 else [f"lyr.{i + 1}" for i in range(nl)]
+        if extent is not None:
+            from .extent import ext
+            r.extent = ext(extent)
+        if crs is not None:
+            r.set_crs(character_crs(crs, "rast"))
+        if resolution is not None:
+            v = [resolution] * 2 if isinstance(resolution, (int, float)) else list(resolution)
+            r = messages(r.set_resolution(float(v[0]), float(v[1])), "rast")
+        if names is not None:
+            r.names = [names] if isinstance(names, str) else [str(i) for i in names]
+        if vals is not None:
+            from .values import set_values
+            r = set_values(r, vals)
+        return r
+    if nlyrs is None:
+        nlyrs = 1
 
     # --- From file path(s) ---
     if isinstance(x, str):
-        return _rast_from_file(x, subds=subds, md=md)
+        return _rast_from_file(x, **file_args)
 
     if isinstance(x, (list, tuple)) and len(x) > 0 and all(
         isinstance(s, (str, SpatRaster)) for s in x
@@ -186,13 +245,13 @@ def rast(
         items = list(x)
         if len(items) == 1:
             it = items[0]
-            return (_rast_from_file(it, subds=subds, md=md)
+            return (_rast_from_file(it, **file_args)
                     if isinstance(it, str)
                     else messages(it.deepcopy(), "rast"))
 
         def _to_raster(it: Union[str, SpatRaster]) -> SpatRaster:
             if isinstance(it, str):
-                return _rast_from_file(it, subds=subds, md=md)
+                return _rast_from_file(it, **file_args)
             return it.deepcopy()
 
         out = _to_raster(items[0])

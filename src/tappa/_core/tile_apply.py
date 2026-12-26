@@ -49,15 +49,9 @@ def _free_ram_bytes() -> Optional[float]:
         return float(psutil.virtual_memory().available)
     except Exception:
         pass
-    # Linux fallback: parse /proc/meminfo
-    try:
-        with open("/proc/meminfo", "r") as f:
-            for line in f:
-                if line.startswith("MemAvailable:"):
-                    parts = line.split()
-                    return float(parts[1]) * 1024.0  # kB -> B
-    except Exception:
-        pass
+    v = SpatRaster().mem_needs(SpatOptions())
+    if len(v) > 1 and v[1] > 0:
+        return float(v[1]) * 8  # number of doubles
     return None
 
 

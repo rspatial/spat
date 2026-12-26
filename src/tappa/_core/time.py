@@ -2,7 +2,7 @@
 time.py — time metadata for SpatRaster layers.
 """
 from __future__ import annotations
-from datetime import datetime, date, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import List, Optional, Union
 
 from .._terra import SpatRaster
@@ -88,7 +88,8 @@ def get_time(
     # Convert raw seconds → datetime objects
     def _to_dt(v):
         try:
-            return datetime.fromtimestamp(float(v), tz=timezone.utc)
+            # not fromtimestamp: that fails for dates before 1970 on Windows
+            return datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=float(v))
         except (OSError, OverflowError, ValueError):
             return None
 
@@ -127,8 +128,10 @@ def set_time(
     Parameters
     ----------
     x : SpatRaster
-    value : list of datetime, date, or numeric, or None
-        Time values for each layer.  None removes time metadata.
+    value : sequence of datetime, date, numpy.datetime64, or numbers; or None
+        Time values for each layer. ``None`` removes the time. Numbers are used
+        "raw", unless *tstep* is "seconds" or "days" (since 1970-01-01),
+        "months" (1 to 12), "years", or "yearmonths" (such as 202403).
     tstep : str
         Time step: ``"seconds"``, ``"days"``, ``"months"``, ``"years"``,
         ``"yearmonths"``, or ``""`` (auto).
@@ -145,42 +148,70 @@ def set_time(
         xc.setTime([], "remove", "")
         return xc
 
+    import numpy as np
+    import pandas as pd
+
+    steps = ("", "seconds", "days", "months", "years", "yearmonths", "raw")
+    if tstep not in steps:
+        raise ValueError(f"tstep must be one of: {', '.join(steps[1:])}")
+    value = list(value)
     if len(value) != xc.nlyr():
         raise ValueError("len(value) must equal nlyr(x)")
+    if any(isinstance(v, str) for v in value):
+        raise TypeError("time values cannot be strings; use dates, datetimes, or numbers")
+    missing = [bool(pd.isna(v)) for v in value]
+    if all(missing):
+        xc.setTime([], "remove", "")
+        return xc
+    if any(missing):
+        raise ValueError("time values cannot be missing (unless they are all missing)")
 
-    # Determine tstep and convert values to seconds-since-epoch
-    detected_step = tstep
-    epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
-    seconds = []
-    for v in value:
-        if isinstance(v, datetime):
-            if v.tzinfo is None:
-                v = v.replace(tzinfo=timezone.utc)
-            if not detected_step:
-                detected_step = "seconds"
-            seconds.append((v - epoch).total_seconds())
-        elif isinstance(v, date):
-            dt = datetime(v.year, v.month, v.day, tzinfo=timezone.utc)
-            if not detected_step:
-                detected_step = "days"
-            seconds.append((dt - epoch).total_seconds())
-        elif isinstance(v, (int, float)):
-            seconds.append(float(v))
+    def middle(year, month):
+        """the middle of a month, as in R"""
+        return datetime(int(year), int(month), 15, 12, tzinfo=timezone.utc)
+
+    if all(isinstance(v, (int, float, np.number)) and not isinstance(v, np.timedelta64)
+           for v in value):
+        v = [float(i) for i in value]
+        step = tstep or "raw"
+        if step == "years":
+            dts = [middle(i, 6) for i in v]
+        elif step in ("months", "yearmonths"):
+            ym = [divmod(int(i), 100) for i in v] if step == "yearmonths" else \
+                [(1970, int(i)) for i in v]
+            if any(not 1 <= m <= 12 for _, m in ym):
+                raise ValueError("months should be between 1 and 12")
+            dts = [middle(y, m) for y, m in ym]
         else:
-            seconds.append(float("nan"))
-
-    if not detected_step:
-        detected_step = "seconds"
-
-    # C++ set_time(std::vector<int64_t>, step, zone) — step must be one of
-    # seconds|raw|days|yearmonths|years|months (not "").
-    seconds_i: List[int] = []
-    for s in seconds:
-        if isinstance(s, float) and s != s:
-            seconds_i.append(0)
-        else:
-            seconds_i.append(int(round(float(s))))
-
-    if not xc.setTime(seconds_i, detected_step, tz):
+            dts = None
+            seconds = [i * 86400 for i in v] if step == "days" else v
+    else:
+        only_date = True
+        dts = []
+        for v in value:
+            if isinstance(v, np.datetime64):
+                unit = np.datetime_data(v.dtype)[0]
+                only_date = only_date and unit in ("D", "W", "M", "Y")
+                v = pd.Timestamp(v).to_pydatetime()
+            elif isinstance(v, datetime):  # and pandas.Timestamp
+                only_date = False
+            elif isinstance(v, date):
+                v = datetime(v.year, v.month, v.day)
+            else:
+                raise TypeError(f"cannot use a {type(v).__name__} as time")
+            dts.append(v if v.tzinfo is not None else v.replace(tzinfo=timezone.utc))
+        step = tstep or ("days" if only_date else "seconds")
+        if step == "years":
+            dts = [middle(v.year, 6) for v in dts]
+        elif step == "months":
+            dts = [middle(1970, v.month) for v in dts]
+        elif step == "yearmonths":
+            dts = [middle(v.year, v.month) for v in dts]
+        elif step == "days":
+            dts = [datetime(v.year, v.month, v.day, tzinfo=timezone.utc) for v in dts]
+    if dts is not None:
+        epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+        seconds = [(v - epoch).total_seconds() for v in dts]
+    if not xc.setTime([int(round(i)) for i in seconds], step, tz):
         raise RuntimeError("could not set time metadata")
     return xc

@@ -23,13 +23,13 @@ Please try it, and report any bugs you find or suggestions you may have.
 | scikit-build-core | 0.9 |
 | numpy | 1.20 |
 | pandas | 1.3 |
-| matplotlib | 3.4 |
+| matplotlib | 3.7 (for plotting) |
+| netCDF4 | (only for `write_cdf`) |
+| patsy | (only for `regress` with a formula) |
 
 ---
 
 ## Windows installation
-
-### Option A — conda / mamba (recommended)
 
 conda from [miniforge](https://github.com/conda-forge/miniforge/releases) or
 [Anaconda](https://www.anaconda.com/download) provides pre-built GDAL, GEOS,
@@ -98,46 +98,6 @@ route on Windows.
 > pip install -e . -C cmake.define.CMAKE_PREFIX_PATH="%CONDA_PREFIX%\Library"
 > ```
 
----
-
-### Option B — vcpkg
-
-[vcpkg](https://github.com/microsoft/vcpkg) is Microsoft's C++ package
-manager and is pre-installed on GitHub Actions Windows runners.
-
-1. Install Visual Studio Build Tools (see step 1 above).
-
-2. Install vcpkg and the geospatial libraries:
-
-   ```powershell
-   git clone https://github.com/microsoft/vcpkg C:\vcpkg
-   C:\vcpkg\bootstrap-vcpkg.bat
-   C:\vcpkg\vcpkg install gdal geos proj --triplet x64-windows
-   ```
-
-3. Install Python build and runtime dependencies:
-
-   ```powershell
-   pip install scikit-build-core pybind11 numpy pandas matplotlib
-   ```
-
-4. Build the package, pointing CMake to the vcpkg toolchain:
-
-   ```powershell
-   cd C:\path\to\tappa
-   pip install -e . `
-     -C cmake.define.CMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake `
-     -C cmake.define.VCPKG_TARGET_TRIPLET=x64-windows
-   ```
-
-> **DLL search path:** when using vcpkg you must add the vcpkg DLL directory
-> to `PATH` before importing tappa so that `gdal.dll`, `geos_c.dll`, and
-> `proj.dll` are found:
-> ```powershell
-> $env:PATH = "C:\vcpkg\installed\x64-windows\bin;" + $env:PATH
-> ```
-> This is not needed with conda, where the environment's `Library\bin` is
-> already on `PATH`.
 
 ---
 

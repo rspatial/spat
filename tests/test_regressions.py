@@ -24,7 +24,7 @@ def logo():
 def test_rast_matrix_keeps_rows_and_columns(as_type):
     m = np.arange(1, 7, dtype=float).reshape(2, 3)
     r = pt.rast(as_type(m))
-    np.testing.assert_array_equal(r.as_matrix(), m)
+    np.testing.assert_array_equal(r.as_matrix(wide=True), m)
     # same as R: values(rast(matrix(1:6, 2, byrow=TRUE)))
     np.testing.assert_array_equal(r.values().ravel(), [1, 2, 3, 4, 5, 6])
     assert r[0, 2][0] == 3
@@ -44,7 +44,7 @@ def test_set_values_accepts_as_array(logo):
 def test_set_values_nrow_ncol_matrix():
     m = np.arange(6, dtype=float).reshape(2, 3)
     r = pt.rast(nrows=2, ncols=3).set_values(m)
-    np.testing.assert_array_equal(r.as_matrix(), m)
+    np.testing.assert_array_equal(r.as_matrix(wide=True), m)
 
 
 def test_set_values_flat_is_layer_by_layer():
@@ -56,7 +56,7 @@ def test_set_values_flat_is_layer_by_layer():
 
 def test_coerce_from_file(elev, logo):
     v = elev.values()
-    np.testing.assert_array_equal(elev.as_matrix().ravel(), v[:, 0])
+    np.testing.assert_array_equal(elev.as_matrix(wide=True).ravel(), v[:, 0])
     np.testing.assert_array_equal(elev.as_data_frame(na_rm=False).to_numpy(), v)
     np.testing.assert_array_equal(
         logo.as_array().reshape(3, -1).T, logo.values())
@@ -81,7 +81,7 @@ def test_focal_values_from_file(elev):
     f = elev.focal_values(3, 45, 1)
     assert f.shape == (elev.ncol, 9)
     np.testing.assert_array_equal(
-        f[50], elev.as_matrix()[44:47, 49:52].ravel())
+        f[50], elev.as_matrix(wide=True)[44:47, 49:52].ravel())
 
 
 def test_focal_custom_function_from_file(elev):

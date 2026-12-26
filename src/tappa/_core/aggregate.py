@@ -81,6 +81,9 @@ def _aggregate_rast(
     out = messages(out, "aggregate")
     new_nr, new_nc = out.nrow(), out.ncol()
 
+    # blocks that are partly outside of the raster have NA for these cells
+    vals = np.pad(vals, ((0, 0), (0, new_nr * fact_r - nr), (0, new_nc * fact_c - nc)),
+                  constant_values=np.nan)
     result = np.full((nl, new_nr, new_nc), float("nan"))
     for i in range(nl):
         for r in range(new_nr):

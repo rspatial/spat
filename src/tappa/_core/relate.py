@@ -96,6 +96,7 @@ def relate(
     numpy.ndarray, shape (nrow(x), nrow(y)) of bool, or
     numpy.ndarray, shape (n, 2) of [id.x, id.y] (0-based) if pairs=True.
     """
+    x, y = _to_vect(x), _to_vect(y)
     out = x.related_between(y, relation, na_rm)
     messages(x, "relate")
     if pairs:

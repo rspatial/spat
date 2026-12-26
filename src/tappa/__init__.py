@@ -10,6 +10,8 @@ Create objects with these functions:
 * :func:`ext` — a :class:`SpatExtent`
 * :func:`sds` — a :class:`SpatRasterDataset` (rasters with the same geometry)
 * :func:`sprc` — a :class:`SpatRasterCollection` (rasters with any geometry)
+* :func:`svc` — a :class:`SpatVectorCollection`
+* :func:`netw` — a :class:`SpatNetwork`
 
 Everything else is a method or a property of these objects::
 
@@ -40,8 +42,13 @@ from ._core.sprc import sprc as _sprc
 from ._core.tessellate import tessellate as _tessellate
 from ._core.vect import vect as _vect
 from ._wrap import function as _function
-from .collections import SpatRasterCollection, SpatRasterDataset
+from ._methods import library as _library, maps as _maps
+from ._methods.model import PrincipalComponents
+from .collections import (
+    SpatRasterCollection, SpatRasterDataset, SpatVectorCollection, SpatVectorProxy, svc,
+)
 from .extent import SpatExtent
+from .network import SpatNetwork, netw
 from .raster import SpatRaster
 from .vector import SpatVector
 
@@ -58,12 +65,60 @@ distance_points = _function(_distance_points)
 proj_pipelines = _function(_proj_pipelines)
 tessellate = _function(_tessellate)  # of the globe; also a method
 
+graticule = _function(_library.graticule)
+same_crs = _library.same_crs
+
+# files
+describe = _library.describe
+vector_layers = _library.vector_layers
+vrt = _library.vrt
+vrt_tiles = _library.vrt_tiles
+
+# add to a map
+north = _maps.north
+sbar = _maps.sbar
+halo = _maps.halo
+
+# options and libraries
+options = _library.options
+tmp_files = _library.tmp_files
+free_ram = _library.free_ram
+lib_version = _library.lib_version
+gdal_drivers = _library.gdal_drivers
+gdal_cache = _library.gdal_cache
+get_gdal_config = _library.get_gdal_config
+set_gdal_config = _library.set_gdal_config
+clear_vsi_cache = _library.clear_vsi_cache
+proj_network = _library.proj_network
+proj_paths = _library.proj_paths
+
 __version__ = "0.2.0"
 
 __all__ = [
-    "rast", "vect", "ext", "sds", "sprc",
+    "rast", "vect", "ext", "sds", "sprc", "svc", "netw",
     "SpatRaster", "SpatVector", "SpatExtent",
     "SpatRasterDataset", "SpatRasterCollection",
+    "SpatVectorCollection", "SpatVectorProxy", "SpatNetwork", "PrincipalComponents",
     "focal_mat", "distance_xy", "distance_points", "proj_pipelines",
-    "tessellate",
+    "tessellate", "graticule", "same_crs",
+    "describe", "vector_layers", "vrt", "vrt_tiles",
+    "north", "sbar", "halo",
+    "options", "tmp_files", "free_ram", "lib_version", "gdal_drivers", "gdal_cache",
+    "get_gdal_config", "set_gdal_config", "clear_vsi_cache", "proj_network", "proj_paths",
 ]
+
+
+def _temporary_directory() -> None:
+    """Temporary files are removed when the session ends"""
+    import shutil
+    import tempfile
+    from multiprocessing.util import Finalize  # also works for child processes
+
+    from . import _terra
+
+    d = tempfile.mkdtemp(prefix="tappa_")
+    _terra.default_options().tempdir = d
+    Finalize(None, shutil.rmtree, args=(d,), kwargs={"ignore_errors": True}, exitpriority=0)
+
+
+_temporary_directory()

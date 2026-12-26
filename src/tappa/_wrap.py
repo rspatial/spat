@@ -131,6 +131,19 @@ def method(fn: F, *, callback: Iterable[str] = ()) -> F:
     return m  # type: ignore[return-value]
 
 
+def plain(fn: F) -> F:
+    """
+    Make a method from a function in ``tappa._methods``. These use public
+    objects, so that there is nothing to replace.
+    """
+    @functools.wraps(fn)
+    def m(self, *args, **kwargs):
+        return fn(self, *args, **kwargs)
+
+    m._core = fn  # type: ignore[attr-defined]
+    return m  # type: ignore[return-value]
+
+
 def function(fn: F, name: Optional[str] = None) -> F:
     """Make a public function from a _core function."""
     names = list(inspect.signature(fn).parameters)
@@ -153,14 +166,12 @@ def prop(get: Callable, set: Optional[Callable] = None, doc: Optional[str] = Non
     def getter(self):
         return wrap(get(self._ptr))
 
-    setter = None
-    if set is not None:
-        def setter(self, value):
-            out = set(self._ptr, unwrap(value))
-            if type(out) is type(self._ptr):
-                self._ptr = out
+    def setter(self, value):
+        out = set(self._ptr, unwrap(value))
+        if type(out) is type(self._ptr):
+            self._ptr = out
 
-    return property(getter, setter, doc=doc or _method_doc(get))
+    return property(getter, setter if set is not None else None, doc=doc or _method_doc(get))
 
 
 def _method_doc(fn: Callable) -> Optional[str]:

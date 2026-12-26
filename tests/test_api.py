@@ -15,7 +15,8 @@ from path_utils import skip_if_missing_inst_ex
 
 CLASSES = [
     pt.SpatRaster, pt.SpatVector, pt.SpatExtent,
-    pt.SpatRasterDataset, pt.SpatRasterCollection,
+    pt.SpatRasterDataset, pt.SpatRasterCollection, pt.SpatVectorCollection,
+    pt.SpatVectorProxy, pt.SpatNetwork,
 ]
 
 
@@ -45,8 +46,17 @@ def test_names_are_snake_case():
 def test_module_only_has_constructors_and_helpers():
     fun = {n for n in pt.__all__ if inspect.isfunction(getattr(pt, n))}
     assert fun == {
-        "rast", "vect", "ext", "sds", "sprc", "tessellate",
-        "focal_mat", "distance_xy", "distance_points", "proj_pipelines",
+        # create objects
+        "rast", "vect", "ext", "sds", "sprc", "svc", "netw", "graticule", "tessellate",
+        # no spatial object, or two
+        "focal_mat", "distance_xy", "distance_points", "proj_pipelines", "same_crs",
+        # files
+        "describe", "vector_layers", "vrt", "vrt_tiles",
+        # map elements
+        "north", "sbar", "halo",
+        # options and libraries
+        "options", "tmp_files", "free_ram", "lib_version", "gdal_drivers", "gdal_cache",
+        "get_gdal_config", "set_gdal_config", "clear_vsi_cache", "proj_network", "proj_paths",
     }
 
 
@@ -65,7 +75,30 @@ def test_signatures():
     assert "x : SpatRaster" not in pt.SpatRaster.focal.__doc__
 
 
+def test_internal_imports():
+    """Imports inside functions are not checked when tappa is imported."""
+    import ast
+    import importlib
+    from pathlib import Path
+
+    root = Path(pt.__file__).parent
+    for f in root.rglob("*.py"):
+        parts = ("tappa",) + f.relative_to(root).with_suffix("").parts
+        pkg = ".".join(parts[:-1])
+        for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if isinstance(n, ast.ImportFrom) and n.level:
+                m = importlib.import_module("." * n.level + (n.module or ""), pkg)
+                for a in n.names:
+                    if not hasattr(m, a.name):
+                        importlib.import_module(f"{m.__name__}.{a.name}")
+
+
 # --- all methods can be called -----------------------------------------------
+
+class Model:
+    def predict(self, d):
+        return d.sum(axis=1)
+
 
 @pytest.fixture(scope="module")
 def data(tmp_path_factory):
@@ -86,12 +119,99 @@ def data(tmp_path_factory):
     d.fdir = d.elev.terrain("flowdir")
     d.sds = pt.sds([d.small, d.small * 2])
     d.sprc = pt.sprc([d.elev.crop(d.e), d.elev])
+    d.svc = pt.svc([d.lux, d.pts])
+    d.proxy = pt.vect(skip_if_missing_inst_ex("lux.shp"), proxy=True)
+    d.net = pt.netw(d.lines)
     d.dir = tmp_path_factory.mktemp("api")
     d.file = lambda name: str(d.dir / name)
+    d.model = Model()
+    d.times = d.small.copy()
+    d.times.time = np.array(["2020-01-01", "2020-01-02", "2020-01-04"], dtype="datetime64[D]")
+    d.pts["z"] = np.arange(12.0)
     return d
 
 
+def _netcdf():
+    return pytest.importorskip("netCDF4")
+
+
+def _named(x):
+    x = x.copy()
+    x.names = ["a", "b"]
+    return x
+
+
+def _save(anim, filename):
+    pytest.importorskip("PIL")
+    anim.save(filename, writer="pillow")
+    return anim
+
+
 RASTER = {
+    "add": lambda d: d.small.copy().add(d.small),
+    "all_equal": lambda d: d.small.all_equal(d.small),
+    "animate": lambda d: _save(d.small.animate(), d.file("a.gif")),
+    "as_arrows": lambda d: (d.fdir.plot(), d.fdir.as_arrows("flowdir"))[1],
+    "as_contour": lambda d: d.elev.as_contour(),
+    "barplot": lambda d: d.cat.barplot(),
+    "best_match": lambda d: d.logo.best_match([[0, 0, 0], [255, 255, 255]], ["dark", "light"]),
+    "boxplot": lambda d: d.elev.boxplot(d.cat),
+    "cell_from_row_col_combine": lambda d: d.small.cell_from_row_col_combine([0, 1], [2, 3]),
+    "centroids": lambda d: d.elev.centroids(),
+    "chunk": lambda d: d.elev.chunk(lambda x: x * 2, n=50),
+    "col_from_cell": lambda d: d.small.col_from_cell(7),
+    "colorize": lambda d: d.logo.colorize("col"),
+    "combine_levels": lambda d: pt.rast([d.cat, d.cat]).combine_levels(),
+    "contour": lambda d: d.elev.contour(),
+    "density": lambda d: d.elev.density(),
+    "describe": lambda d: d.elev.describe(),
+    "direction": lambda d: d.elev.direction(),
+    "dist_values": lambda d: d.logo.dist_values([[0, 0, 0]]),
+    "extract_along": lambda d: d.elev.extract_along(d.lines),
+    "fill_holes": lambda d: d.zones.fill_holes(),
+    "fill_time": lambda d: d.times.fill_time(),
+    "flow_dir": lambda d: d.elev.flow_dir(),
+    "focal_pairs": lambda d: d.logo.focal_pairs(),
+    "focal_reg": lambda d: d.logo.focal_reg(),
+    "geoloc": lambda d: d.elev.geoloc(),
+    "hist": lambda d: d.logo.hist(),
+    "identical": lambda d: d.small.identical(d.small),
+    "image": lambda d: d.elev.image(),
+    "inset": lambda d: (d.elev.plot(), d.elev.inset())[1],
+    "interp_idw": lambda d: d.elev.interp_idw(d.pts, "z", 0.2),
+    "interp_near": lambda d: d.elev.interp_near(d.pts, "z", 0.2),
+    "interpolate": lambda d: pt.rast(d.elev).interpolate(d.model),
+    "k_means": lambda d: d.logo.k_means(seed=1),
+    "mem_info": lambda d: d.elev.mem_info(),
+    "meta": lambda d: d.elev.meta(),
+    "metags": lambda d: d.elev.metags(),
+    "nany": lambda d: d.small.nany(),
+    "pairs": lambda d: d.logo.pairs(),
+    "panel": lambda d: d.logo.panel(),
+    "persp": lambda d: d.elev.persp(),
+    "pitfiller": lambda d: d.elev.pitfiller(d.fdir.pitfinder(), niter=1),
+    "prcomp": lambda d: d.logo.prcomp(),
+    "predict": lambda d: d.logo.predict(d.model),
+    "princomp": lambda d: d.logo.princomp(),
+    "regress": lambda d: d.logo.regress([1, 2, 3]),
+    "relate": lambda d: d.elev.relate(d.lux, "intersects"),
+    "row_col_combine": lambda d: d.small.row_col_combine([0, 1], [2, 3]),
+    "row_from_cell": lambda d: d.small.row_from_cell(7),
+    "set_metags": lambda d: d.small.set_metags({"a": "b"}),
+    "set_rgb": lambda d: d.small.set_rgb(),
+    "simplify_levels": lambda d: d.cat.simplify_levels(),
+    "source_info": lambda d: d.logo.source_info(),
+    "split": lambda d: d.small.split([1, 2, 1]),
+    "to_memory": lambda d: d.elev.to_memory(),
+    "unique": lambda d: d.zones.unique(),
+    "viewshed": lambda d: d.elev.project("EPSG:32632").viewshed([295000, 5520000]),
+    "watershed": lambda d: d.fdir.watershed([6.2, 49.8]),
+    "write_cdf": lambda d: _netcdf() and d.small.write_cdf(d.file("x.nc"), "v", overwrite=True),
+    "x_from_cell": lambda d: d.small.x_from_cell(7),
+    "x_from_col": lambda d: d.small.x_from_col(),
+    "y_from_cell": lambda d: d.small.y_from_cell(7),
+    "y_from_row": lambda d: d.small.y_from_row(),
+    "zoom": lambda d: d.elev.zoom(d.e),
     "abs": lambda d: d.small.abs(),
     "active_cat": lambda d: d.cat.active_cat(),
     "add_cats": lambda d: d.cat.add_cats(pd.DataFrame({"code": [7, 8, 9]})),
@@ -277,6 +397,30 @@ RASTER = {
 }
 
 VECTOR = {
+    "agitate": lambda d: d.pts.agitate(100),
+    "cartogram": lambda d: d.lux.cartogram("POP"),
+    "combine_geoms": lambda d: d.lux[0:6].combine_geoms(d.lux[4:12]),
+    "densify": lambda d: d.lux.densify(1000),
+    "dots": lambda d: (d.lux.plot(), d.lux.dots("POP", 1000, seed=1))[1],
+    "empty_geoms": lambda d: d.lux.empty_geoms(),
+    "furdist": lambda d: d.lux[0:3].furdist(d.lux[3:5]),
+    "inext": lambda d: d.lux.inext(pt.ext(0, 1, 0, 1)),
+    "inset": lambda d: (d.elev.plot(), d.lux.inset("bottomright", box=d.e))[1],
+    "is_na": lambda d: d.lux.is_na(),
+    "min_circle": lambda d: d.lux.min_circle(),
+    "min_rect": lambda d: d.lux.min_rect("NAME_1"),
+    "na_omit": lambda d: d.lux.na_omit("", geom=True),
+    "nearest": lambda d: d.lux.nearest(lines=True),
+    "normalize_longitude": lambda d: d.lux.shift(174, 0).normalize_longitude(),
+    "rasterize_win": lambda d: d.pts.rasterize_win(d.elev.aggregate(5), "z", "mean", 0.2),
+    "select_size": lambda d: d.lux.select_size(2),
+    "snap_to": lambda d: d.pts.snap_to(d.lines),
+    "sort": lambda d: d.lux.sort("POP"),
+    "spat_sample": lambda d: d.lux.spat_sample(10),
+    "split": lambda d: d.lux.split("NAME_1"),
+    "unique": lambda d: d.lux.unique(),
+    "zonal": lambda d: d.pts.zonal(d.lux.aggregate("NAME_1")),
+    "zoom": lambda d: d.lux.zoom(d.e),
     "adjacent": lambda d: d.lux.adjacent(),
     "aggregate": lambda d: d.lux.aggregate("ID_1"),
     "as_data_frame": lambda d: d.lux.as_data_frame(geom="WKT"),
@@ -352,6 +496,9 @@ VECTOR = {
 }
 
 EXTENT = {
+    "plot": lambda d: d.e.plot(),
+    "project": lambda d: d.e.project("EPSG:4326", "EPSG:32632"),
+    "relate": lambda d: d.e.relate(d.lux, "intersects"),
     "align": lambda d: d.e.align(d.elev),
     "as_lines": lambda d: d.e.as_lines(),
     "as_matrix": lambda d: d.e.as_matrix(),
@@ -371,6 +518,20 @@ EXTENT = {
 }
 
 DATASET = {
+    "add": lambda d: d.sds.copy().add(d.small),
+    "app": lambda d: d.sds.app("sum"),
+    "as_array": lambda d: d.sds.as_array(),
+    "extract": lambda d: d.sds.extract([[0.5, 0.5]]),
+    "lapp": lambda d: d.sds.lapp(lambda x, y: x + y),
+    "merge_time": lambda d: pt.sds([d.times, d.times * 2]).merge_time(),
+    "metags": lambda d: d.sds.metags(),
+    "plot": lambda d: d.sds.plot(),
+    "read_values": lambda d: d.sds.read_values(),
+    "sapp": lambda d: d.sds.sapp(lambda x: x * 2),
+    "set_metags": lambda d: d.sds.set_metags({"a": "b"}),
+    "tighten": lambda d: d.sds.tighten(),
+    "to_memory": lambda d: d.sds.to_memory(),
+    "write_cdf": lambda d: _netcdf() and _named(d.sds).write_cdf(d.file("y.nc"), overwrite=True),
     "collapse": lambda d: d.sds.collapse(),
     "copy": lambda d: d.sds.copy(),
     "crop": lambda d: d.sds.crop(pt.ext(0, 2, 0, 2)),
@@ -379,16 +540,44 @@ DATASET = {
 }
 
 COLLECTION = {
+    "extract": lambda d: d.sprc.extract(d.pts),
+    "impose": lambda d: d.sprc.impose(d.elev),
+    "metags": lambda d: d.sprc.metags(),
+    "plot": lambda d: d.sprc.plot(),
+    "set_metags": lambda d: d.sprc.set_metags({"a": "b"}),
+    "to_memory": lambda d: d.sprc.to_memory(),
+    "vrt": lambda d: pt.sprc([d.elev.write(d.file("v.tif"), overwrite=True)]).vrt(),
     "add": lambda d: d.sprc.copy().add(d.elev),
     "copy": lambda d: d.sprc.copy(),
     "crop": lambda d: d.sprc.crop(d.e),
     "erase": lambda d: d.sprc.copy().erase(0),
-    "make_vrt": None,  # used by tile_apply
     "merge": lambda d: d.sprc.merge(),
     "mosaic": lambda d: d.sprc.mosaic(),
 }
 
-ALL = dict(zip(CLASSES, [RASTER, VECTOR, EXTENT, DATASET, COLLECTION]))
+VECTORS = {
+    "add": lambda d: d.svc.copy().add(d.lux),
+    "copy": lambda d: d.svc.copy(),
+    "plot": lambda d: d.svc.plot(["red", "blue"]),
+    "project": lambda d: d.svc.project("EPSG:32632"),
+}
+
+PROXY = {
+    "copy": lambda d: d.proxy.copy(),
+    "query": lambda d: d.proxy.query(n=2),
+}
+
+NETWORK = {
+    "copy": lambda d: d.net.copy(),
+    "net_edges": lambda d: d.net.net_edges(),
+    "net_nodes": lambda d: d.net.net_nodes(),
+    "plot": lambda d: d.net.plot(),
+    "shortest_path": lambda d: d.net.shortest_path(0, [1, 2]),
+    "write_network": None,  # see test_network
+}
+
+ALL = dict(zip(CLASSES, [
+    RASTER, VECTOR, EXTENT, DATASET, COLLECTION, VECTORS, PROXY, NETWORK]))
 
 
 def test_table_has_all_methods():
@@ -418,7 +607,8 @@ def test_method(data, cls, name):
 
 @pytest.mark.parametrize("cls", CLASSES, ids=lambda c: c.__name__)
 def test_properties(data, cls):
-    x = dict(zip(CLASSES, [data.elev, data.lux, data.e, data.sds, data.sprc]))[cls]
+    x = dict(zip(CLASSES, [
+        data.elev, data.lux, data.e, data.sds, data.sprc, data.svc, data.proxy, data.net]))[cls]
     for n in public(cls):
         if isinstance(getattr(cls, n), property):
             assert not callable(getattr(x, n)), n

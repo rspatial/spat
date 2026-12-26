@@ -91,24 +91,21 @@ def as_polygons(
 # ---------------------------------------------------------------------------
 
 def as_lines(
-    x: Union[SpatRaster, SpatExtent, SpatVector, np.ndarray],
+    x: Union[SpatRaster, SpatExtent, SpatVector],
     *,
     na_rm: bool = False,
     crs: str = "",
-    segments: bool = False,
 ) -> SpatVector:
     """
     Convert *x* to a SpatVector of lines.
 
     Parameters
     ----------
-    x : SpatRaster, SpatExtent, SpatVector, or ndarray
+    x : SpatRaster, SpatExtent, or SpatVector
     na_rm : bool
         Skip NA cells (SpatRaster only).
     crs : str
-        CRS string (ndarray / SpatExtent only).
-    segments : bool
-        Disaggregate into individual segments (ndarray only).
+        CRS string (SpatExtent only).
 
     Returns
     -------
@@ -126,32 +123,6 @@ def as_lines(
     if isinstance(x, SpatVector):
         xc = x.asLines()
         return messages(xc, "as_lines")
-    if isinstance(x, np.ndarray):
-        arr = np.asarray(x, dtype=float)
-        if arr.ndim == 1:
-            arr = arr.reshape(1, -1)
-        v = SpatVector()
-        crs_str = character_crs(crs, "as_lines")
-        if arr.shape[1] == 2:
-            nr = len(arr)
-            v.setGeometry("lines",
-                          list(range(0, nr)),
-                          list(range(0, nr)),
-                          arr[:, 0].tolist(),
-                          arr[:, 1].tolist(),
-                          [False] * nr,
-                          [])
-            from .crs import set_crs
-            set_crs(v, crs_str)
-        elif arr.shape[1] == 4:
-            v.setLinesStartEnd(arr, crs_str)
-        else:
-            raise ValueError("ndarray must have 2 or 4 columns")
-        result = messages(v, "as_lines")
-        if segments:
-            from .geom import disaggVect
-            return disaggVect(result, segments=True)
-        return result
     raise TypeError(f"as_lines: unsupported type {type(x)}")
 
 
@@ -230,16 +201,21 @@ def as_array(x: SpatRaster, na_value: float = float("nan")) -> np.ndarray:
 
 def as_matrix(
     x: Union[SpatRaster, SpatExtent],
+    wide: bool = False,
 ) -> np.ndarray:
     """
     Return *x* as a 2-D numpy array.
 
-    For SpatRaster, returns a (nrow, ncol) matrix of the first layer.
-    For SpatExtent, returns a (2, 2) matrix [[xmin, xmax], [ymin, ymax]].
+    For a SpatRaster this is a matrix with one row for each cell and one column
+    for each layer; or, if ``wide=True``, the rows and columns of the raster. In
+    that case the layers are below each other; see ``as_array`` for an
+    alternative. For a SpatExtent it is ``[[xmin, xmax], [ymin, ymax]]``.
 
     Parameters
     ----------
     x : SpatRaster or SpatExtent
+    wide : bool
+        Use the rows and columns of the raster (not for a SpatExtent).
 
     Returns
     -------
@@ -249,7 +225,9 @@ def as_matrix(
         return np.array(x.vector, dtype=float).reshape(2, 2)
     nr, nc = x.nrow(), x.ncol()
     v = _read_values(x)
-    return v[:nr * nc].reshape(nr, nc)
+    if wide:
+        return v.reshape(nr * x.nlyr(), nc)
+    return v.reshape(nr * nc, x.nlyr(), order="F")
 
 
 # ---------------------------------------------------------------------------

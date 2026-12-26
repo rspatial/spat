@@ -126,7 +126,7 @@ def pts():
 def test_rasterize_points(grid, pts):
     nan = np.nan
     np.testing.assert_array_equal(
-        pts.rasterize(grid, "a").as_matrix(),
+        pts.rasterize(grid, "a").as_matrix(wide=True),
         [[1, nan, nan, nan], [nan, 2, nan, nan], [nan, nan, nan, 3]])
 
 

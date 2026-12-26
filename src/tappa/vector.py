@@ -27,7 +27,14 @@ from ._core import (
 )
 from ._core.vect import vect as _vect
 from ._terra import SpatVector as _CppVector
-from ._wrap import SpatObject, method, prop, public, unwrap, wrap
+from ._methods import (
+    local as _local,
+    maps as _maps,
+    metadata as _metadata,
+    vector as _vector,
+    zonal as _zonal_methods,
+)
+from ._wrap import SpatObject, method, plain, prop, public, unwrap, wrap
 
 
 def _operator(oper: str):
@@ -86,6 +93,11 @@ class SpatVector(SpatObject):
     set_crs = method(_set_crs)
     get_crs = method(_crs.get_crs)
     is_lonlat = prop(lambda x: bool(x.isLonLat()), doc="Is the CRS longitude/latitude?")
+    linear_units = prop(_metadata._linear_units, doc=(
+        "The size of the unit of the coordinate reference system in m; for example 1000 if the "
+        "coordinates are in km. It is 0 for longitude/latitude, and NaN if it is not known."))
+    sources = prop(_vector._sources, doc='The file name (and the name of the layer); "" if there is none.')
+    datatype = prop(lambda x: list(x.df.get_datatypes()), doc="The data type of the attributes.")
     names = prop(_names.names, _names._cpp_set_vect_names, doc="The names of the attributes.")
     set_names = method(_names._set_names_vect)
 
@@ -98,6 +110,13 @@ class SpatVector(SpatObject):
     crds = method(_spatvec.crds)
     subset = method(_subset._subset_vect)
     merge = method(_merge._merge_vect)
+    unique = plain(_vector.unique)
+    sort = plain(_vector.sort)
+    split = plain(_vector.split)
+    select_size = plain(_vector.select_size)
+    na_omit = plain(_vector.na_omit)
+    is_na = plain(_vector.is_na)
+    empty_geoms = plain(_vector.empty_geoms)
 
     def __getitem__(self, key: Any) -> Any:
         return wrap(_subset._spatvector_getitem(self._ptr, key))
@@ -133,6 +152,12 @@ class SpatVector(SpatObject):
     disagg = method(_geom._disagg_vect)
     centroids = method(_geom.centroids)
     hull = method(_geom.hull)
+    min_circle = plain(_vector.min_circle)
+    min_rect = plain(_vector.min_rect)
+    combine_geoms = plain(_vector.combine_geoms)
+    cartogram = plain(_vector.cartogram)
+    normalize_longitude = plain(_vector.normalize_longitude)
+    agitate = plain(_vector.agitate)
     voronoi = method(_geom.voronoi)
     delaunay = method(_geom.delaunay)
     flip = method(_generics.flip)
@@ -147,10 +172,12 @@ class SpatVector(SpatObject):
     make_nodes = method(_geom.make_nodes)
     remove_dup_nodes = method(_geom.remove_dup_nodes)
     simplify_geom = method(_geom.simplify_geom)
+    densify = plain(_vector.densify)
     thin_nodes = method(_geom.thin_nodes)
     thin = method(_geom.thin)
     shared_paths = method(_geom.shared_paths)
     snap = method(_geom.snap)
+    snap_to = plain(_vector.snap_to)
     gaps = method(_geom.gaps)
     fill_holes = method(_spatvec.fill_holes)
     force_ccw = method(_geom.force_ccw)
@@ -167,6 +194,8 @@ class SpatVector(SpatObject):
     width = method(_geom.width)
     clearance = method(_geom.clearance)
     distance = method(_distance._distance_vector)
+    nearest = plain(_vector.nearest)
+    furdist = plain(_vector.furdist)
     nearby = method(_relate.nearby)
     adjacent = method(_relate.adjacent)
     relate = method(_relate.relate)
@@ -175,10 +204,13 @@ class SpatVector(SpatObject):
 
     # ── extract, sample and rasterize ───────────────────────────────────────
 
+    zonal = plain(_zonal_methods.zonal_vector)
     extract = method(_extract.extract)
+    spat_sample = plain(_vector.spat_sample)
     grid_sample = method(_sample.grid_sample)
     rasterize = method(_rasterize.rasterize)
     rasterize_geom = method(_rasterize.rasterize_geom)
+    rasterize_win = plain(_local.rasterize_win)
 
     # ── write and plot ──────────────────────────────────────────────────────
 
@@ -188,6 +220,10 @@ class SpatVector(SpatObject):
     lines = method(_plot.lines)
     polys = method(_plot.polys)
     text = method(_plot.text)
+    dots = plain(_maps.dots)
+    zoom = plain(_maps.zoom_vector)
+    inset = plain(_maps.inset)
+    inext = plain(_maps.inext)
 
     # ── operators ───────────────────────────────────────────────────────────
 

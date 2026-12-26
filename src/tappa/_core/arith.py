@@ -18,6 +18,8 @@ erase).
 
 from __future__ import annotations
 
+import numpy as np
+
 from typing import Any, List, Optional, Sequence, TYPE_CHECKING, Union
 
 from ._helpers import messages
@@ -152,7 +154,6 @@ def _rast_arith_array(a: SpatRaster, b: Any, op: str, reverse: bool) -> SpatRast
 
 def _rast_binop(a: SpatRaster, b: Any, op: str, reverse: bool = False) -> SpatRaster:
     """``a op b``, or ``b op a`` if *reverse* is True."""
-    import numpy as np
 
     if isinstance(b, SpatRaster):
         return _rast_arith_rast(b, a, op) if reverse else _rast_arith_rast(a, b, op)
@@ -494,6 +495,19 @@ def which_lyr(x: SpatRaster) -> SpatRaster:
     return _rast_arith_numb(r, 1.0, "-", False)
 
 
+def _where(x: SpatRaster, what: str, values: bool) -> "pd.DataFrame":
+    import pandas as pd
+    out = x.where(what, values, _opt())
+    messages(x, f"where_{what}")
+    d = []
+    for i, v in enumerate(out):
+        v = np.asarray(v, dtype=float)
+        n = len(v) // 2 if values else len(v)
+        d.append(pd.DataFrame({"layer": i, "cell": v[:n].astype(int),
+                               **({"value": v[n:]} if values else {})}))
+    return pd.concat(d, ignore_index=True)
+
+
 def where_max(x: SpatRaster, values: bool = True) -> Any:
     """
     Return the cell numbers for cells with the maximum value per layer.
@@ -504,12 +518,10 @@ def where_max(x: SpatRaster, values: bool = True) -> Any:
             output alongside the cell numbers.
 
     Returns:
-        A list (one element per layer) of arrays containing cell numbers and,
-        if ``values=True``, the maximum values.
+        A pandas.DataFrame with columns "layer" and "cell" (0-based numbers),
+        and "value" if ``values=True``.
     """
-    out = x.where("max", values, _opt())
-    messages(x, "where.max")
-    return out
+    return _where(x, "max", values)
 
 
 def where_min(x: SpatRaster, values: bool = True) -> Any:
@@ -522,12 +534,10 @@ def where_min(x: SpatRaster, values: bool = True) -> Any:
             output alongside the cell numbers.
 
     Returns:
-        A list (one element per layer) of arrays containing cell numbers and,
-        if ``values=True``, the minimum values.
+        A pandas.DataFrame with columns "layer" and "cell" (0-based numbers),
+        and "value" if ``values=True``.
     """
-    out = x.where("min", values, _opt())
-    messages(x, "where.min")
-    return out
+    return _where(x, "min", values)
 
 
 def rast_sum(x: SpatRaster, *args: Any, na_rm: bool = False,

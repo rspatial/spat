@@ -111,8 +111,8 @@ def _make_spat_df(df: "pd.DataFrame") -> Any:
     from .._terra import SpatDataFrame
 
     sdf = SpatDataFrame()
-    for col in df.columns:
-        series = df[col]
+    for i, col in enumerate(df.columns):
+        series = df.iloc[:, i]  # names can be duplicated
         dtype = series.dtype
         kind = dtype.kind if hasattr(dtype, "kind") else "O"
 

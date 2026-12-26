@@ -15,7 +15,8 @@ from ._core import (
 )
 from ._core.extent import ext as _ext, intersect_ext
 from ._terra import SpatExtent as _CppExtent
-from ._wrap import SpatObject, method, prop, public, unwrap, wrap
+from ._methods import maps as _maps
+from ._wrap import SpatObject, method, plain, prop, public, unwrap, wrap
 
 
 def _binop(fn):
@@ -79,11 +80,29 @@ class SpatExtent(SpatObject):
         """Return the extent that includes both extents."""
         return self + y
 
+    def project(self, from_: str, to: str) -> "SpatExtent":
+        """
+        The extent in another coordinate reference system.
+
+        Parameters
+        ----------
+        from_, to : str
+            The coordinate reference system of the extent, and that of the output.
+
+        Returns
+        -------
+        SpatExtent
+        """
+        import tappa as pt
+        return pt.vect(self, crs=from_).densify(10000).project(to).extent
+
     as_polygons = method(_coerce.as_polygons)
     as_lines = method(_coerce.as_lines)
     as_points = method(_coerce.as_points)
     as_matrix = method(_coerce.as_matrix)
     is_related = method(_relate.is_related)
+    relate = method(_relate.relate)
+    plot = plain(_maps.plot_extent)
     spat_sample = method(_sample.spat_sample)
     tessellate = method(_tessellate.tessellate)
 

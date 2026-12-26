@@ -78,8 +78,9 @@ def _flat_extract_to_dataframe(
 
     if geo == "points":
         if nc == nl:
+            # all points for the first layer, then the second layer, ...
             nrow = e.size // nc
-            mat = e.reshape((nc, nrow), order="F").T
+            mat = e.reshape((nrow, nc), order="F")
         else:
             nrow = e.size // nc
             mat = e.reshape((nrow, nc), order="C")
@@ -254,7 +255,7 @@ def extract(
             ct_df = _get_spat_df(cat.df) if cat.df.nrow > 0 else None
             if ct_df is not None and lnm in df.columns:
                 idx_col = ct_df.columns[0]
-                lbl_col = ct_df.columns[cat.index + 1] if cat.index + 1 < len(ct_df.columns) else ct_df.columns[-1]
+                lbl_col = ct_df.columns[max(1, cat.index)]
                 mapping = dict(zip(ct_df[idx_col], ct_df[lbl_col]))
                 df[lnm] = df[lnm].map(mapping)
 

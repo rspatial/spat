@@ -756,7 +756,10 @@ def width(x: SpatVector, as_lines: bool = False) -> Any:
     """
     x = x.width()
     x = messages(x, "width")
-    return x
+    if as_lines:
+        return x
+    from .spatvec import perim
+    return perim(x)
 
 
 def clearance(x: SpatVector, as_lines: bool = False) -> Any:
@@ -779,7 +782,10 @@ def clearance(x: SpatVector, as_lines: bool = False) -> Any:
     """
     x = x.clearance()
     x = messages(x, "clearance")
-    return x
+    if as_lines:
+        return x
+    from .spatvec import perim
+    return perim(x)
 
 
 def force_ccw(x: SpatVector) -> SpatVector:

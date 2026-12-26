@@ -18,7 +18,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-plot = ["matplotlib>=3.4"]
+plot = ["matplotlib>=3.7"]
+netcdf = ["netCDF4"]
+formula = ["patsy"]
 docs = [
     "sphinx>=7.2",
     "furo>=2024.1",

@@ -60,7 +60,7 @@ def levels(x: SpatRaster, layer: Optional[Union[int, str]] = None) -> List[Any]:
         if df is None or len(df.columns) == 0:
             result.append(None)
         else:
-            idx = cat.index + 1
+            idx = max(1, cat.index)
             cols = [df.columns[0], df.columns[min(idx, len(df.columns) - 1)]]
             result.append(df[cols])
     if layer is not None:
@@ -216,7 +216,8 @@ def active_cat(x: SpatRaster, layer: Union[int, str] = 0) -> int:
     Returns
     -------
     int
-        Column index within the category table (C++ convention).
+        The (0-based) number of the column in the table with categories. Column
+        0 has the cell values (IDs).
     """
     return int(x.getCatIndex(_layer_idx(x, layer)))
 
@@ -233,7 +234,7 @@ def set_active_cat(
     ----------
     x : SpatRaster
     value : int or str
-        Column index or column name to activate.
+        Name, or (0-based) number, of the column to use. Column 0 has the IDs.
     layer : int or str
         Layer (0-based index or name).
 

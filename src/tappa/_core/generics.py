@@ -1088,63 +1088,38 @@ def roll(
         Ignore NaN values.
     """
 
-    n = max(1, int(round(abs(n))))
+    n = int(round(abs(n)))
     nl = x.nlyr()
+    if n < 1:
+        raise ValueError("roll: n must be at least 1")
+    t = type.lower()
+    if t not in ("around", "to", "from"):
+        raise ValueError(f"roll: unknown type {type!r}; use 'around', 'to', or 'from'")
+    txt = fun if isinstance(fun, str) else getattr(fun, "__name__", "")
+    from .app import _CPP_FUNS
+    if txt in _CPP_FUNS:
+        return messages(x.roll(n, txt, t, bool(circular), bool(na_rm), _opt(filename, **kw)), "roll")
+    if not callable(fun):
+        raise ValueError(f"roll: unsupported fun={fun!r}")
 
     mat = _read_bsq(x).T  # (ncell, nlyr)
-    ncell = mat.shape[0]
-    result = np.full((ncell, nl), np.nan)
-
-    _agg = {
-        "mean":   (np.nanmean   if na_rm else lambda a, **kw: np.mean(a, **kw)),
-        "sum":    (np.nansum    if na_rm else lambda a, **kw: np.sum(a, **kw)),
-        "min":    (np.nanmin    if na_rm else lambda a, **kw: np.min(a, **kw)),
-        "max":    (np.nanmax    if na_rm else lambda a, **kw: np.max(a, **kw)),
-        "median": (np.nanmedian if na_rm else lambda a, **kw: np.median(a, **kw)),
-        "sd":     (lambda a, axis: np.nanstd(a, axis=axis, ddof=1)
-                   if na_rm else lambda a, axis: np.std(a, axis=axis, ddof=1)),
-    }
-    fun_str = fun.lower() if isinstance(fun, str) else None
-    agg_fn = _agg.get(fun_str) if fun_str else None
-
+    result = np.full(mat.shape, np.nan)
+    first = {"around": -(n // 2), "to": 1 - n, "from": 0}[t]
+    # NA for the layers that do not exist
+    pad = np.column_stack([mat, np.full(len(mat), np.nan)])
     for j in range(nl):
-        t = type.lower()
-        if t == "around":
-            hn = n // 2
-            if circular:
-                idx = [(j - hn + k) % nl for k in range(n)]
-            else:
-                idx = [i for i in range(j - hn, j - hn + n) if 0 <= i < nl]
-        elif t == "to":
-            if circular:
-                idx = [(j - n + 1 + k) % nl for k in range(n)]
-            else:
-                idx = list(range(max(0, j - n + 1), j + 1))
-        elif t == "from":
-            if circular:
-                idx = [(j + k) % nl for k in range(n)]
-            else:
-                idx = list(range(j, min(nl, j + n)))
-        else:
-            raise ValueError(f"roll: unknown type {type!r}; use 'around', 'to', or 'from'")
+        idx = [j + first + k for k in range(n)]
+        idx = [i % nl for i in idx] if circular else [i if 0 <= i < nl else nl for i in idx]
+        for i, row in enumerate(pad[:, idx]):
+            if na_rm:
+                row = row[~np.isnan(row)]
+            result[i, j] = float(fun(row)) if len(row) > 0 else np.nan
 
-        if not idx:
-            continue
-        window = mat[:, idx]  # (ncell, window_size)
-
-        if agg_fn is not None:
-            result[:, j] = agg_fn(window, axis=1)
-        elif callable(fun):
-            for i in range(ncell):
-                row = window[i]
-                if na_rm:
-                    row = row[~np.isnan(row)]
-                result[i, j] = float(fun(row)) if len(row) > 0 else np.nan
-        else:
-            raise ValueError(f"roll: unsupported fun={fun!r}")
-
-    out = _write_bsq(x, result.T)
-    return messages(out, "roll")
+    out = messages(_write_bsq(x, result.T), "roll")
+    if filename:
+        from .write import write
+        return write(out, filename, **kw)
+    return out
 
 
 def _otsu(values: "np.ndarray", counts: "np.ndarray") -> float:
@@ -1389,26 +1364,42 @@ def divide(
 def approximate(
     x: SpatRaster,
     method: str = "linear",
+    yleft: Optional[float] = None,
+    yright: Optional[float] = None,
+    rule: Union[int, Sequence[int]] = 1,
+    f: float = 0,
     z: Optional[Any] = None,
     na_rule: int = 1,
     filename: str = "",
     **kw: Any,
 ) -> SpatRaster:
     """
-    Fill NA values by interpolation across layers — like R ``approximate()``.
+    Estimate missing values by interpolation across layers, like R
+    ``approximate()``.
 
     Parameters
     ----------
     x : SpatRaster
-        Multi-layer raster; each layer corresponds to one time step (or index).
+        Multi-layer raster.
     method : str
-        ``"linear"`` (default) or ``"constant"`` (nearest step; passed to
-        ``numpy.interp`` via ``left``/``right`` logic).
+        ``"linear"`` or ``"constant"``.
+    yleft, yright : float, optional
+        The value for layers before the first, or after the last, value that is
+        not missing.
+    rule : int, or two ints
+        How to treat the layers before the first and after the last value that is
+        not missing, if *yleft* and *yright* are not used: ``1`` they stay
+        missing; ``2`` use the nearest value. With two numbers, these are for
+        the left and the right side.
+    f : float
+        For ``method="constant"``: the value between two values is
+        ``y0 * (1 - f) + y1 * f``.
     z : array-like, optional
-        X-axis positions for each layer.  Defaults to ``0, 1, …, nlyr-1``.
+        The position of each layer. The default is the time of the layers, if
+        available, and the layer number otherwise.
     na_rule : int
-        ``1`` — single-valid-layer cells: copy the valid value to all layers.
-        ``2`` — leave them as-is (only interpolate cells with ≥ 2 valid layers).
+        Used for cells with a single value that is not missing. ``1``: use that
+        value for all layers. Any other number: do not change these cells.
     """
     import warnings as _w
 
@@ -1416,41 +1407,44 @@ def approximate(
     if nl < 2:
         _w.warn("approximate: cannot interpolate with a single layer")
         return x.deepcopy()
-
-    if z is None:
-        xout = np.arange(nl, dtype=float)
-    else:
-        xout = np.asarray(z, dtype=float)
-        if len(xout) != nl:
+    if method not in ("linear", "constant"):
+        raise ValueError("approximate: method must be 'linear' or 'constant'")
+    if z is not None:
+        pos = np.asarray(z, dtype=float)
+        if len(pos) != nl:
             raise ValueError("approximate: length of z must equal nlyr(x)")
+    elif x.hasTime:
+        pos = np.asarray(x.time_raw, dtype=float)
+    else:
+        pos = np.arange(nl, dtype=float)
+    order = np.argsort(pos, kind="stable")
+    rules = [int(i) for i in np.resize(np.atleast_1d(rule), 2)]
 
-    mat = _read_bsq(x).T  # (ncell, nlyr)
-    ncell_r = mat.shape[0]
-    result = mat.copy()
-
-    for i in range(ncell_r):
-        row = mat[i]
-        valid_mask = ~np.isnan(row)
-        n_valid = int(valid_mask.sum())
-
-        if n_valid == 0:
-            continue
-
-        if n_valid == 1:
-            if na_rule == 1:
-                result[i, :] = row[valid_mask][0]
-            continue
-
-        xp = xout[valid_mask]
-        fp = row[valid_mask]
+    result = _read_bsq(x).T.copy()  # (ncell, nlyr)
+    na = np.isnan(result)
+    count = nl - na.sum(axis=1)
+    if na_rule == 1:
+        i = count == 1
+        result[i] = np.nanmax(result[i], axis=1)[:, None] if i.any() else result[i]
+    for i in np.flatnonzero((count > 1) & (count < nl)):
+        o = order[~na[i][order]]
+        xp, fp = pos[o], result[i][o]
+        left = yleft if yleft is not None else fp[0] if rules[0] == 2 else np.nan
+        right = yright if yright is not None else fp[-1] if rules[1] == 2 else np.nan
         if method == "linear":
-            result[i, :] = np.interp(xout, xp, fp)
+            v = np.interp(pos, xp, fp, left=left, right=right)
         else:
-            # constant / nearest: step function
-            result[i, :] = np.interp(xout, xp, fp, left=fp[0], right=fp[-1])
+            j = np.clip(np.searchsorted(xp, pos, side="right") - 1, 0, len(xp) - 1)
+            k = np.minimum(j + 1, len(xp) - 1)
+            v = np.where(pos == xp[j], fp[j], fp[j] * (1 - f) + fp[k] * f)
+            v = np.where(pos < xp[0], left, np.where(pos > xp[-1], right, v))
+        result[i] = v
 
-    out = _write_bsq(x, result.T)
-    return messages(out, "approximate")
+    out = messages(_write_bsq(x, result.T), "approximate")
+    if filename:
+        from .write import write
+        return write(out, filename, **kw)
+    return out
 
 
 def extract_range(
