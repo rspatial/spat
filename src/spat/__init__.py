@@ -92,7 +92,7 @@ clear_vsi_cache = _library.clear_vsi_cache
 proj_network = _library.proj_network
 proj_paths = _library.proj_paths
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "rast", "vect", "ext", "sds", "sprc", "svc", "netw",
