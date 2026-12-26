@@ -66,7 +66,14 @@ build-dir = "build/{wheel_tag}"
 # CI publishes Windows wheels only (see .github/workflows/wheels.yml); Linux/macOS
 # users typically use conda or system GDAL/GEOS/PROJ and build from source.
 # Requires the terra C++ tree under terra_lib/ (see CMakeLists TERRA_SRC_DIR).
-build = ["cp39-win_amd64", "cp310-win_amd64", "cp311-win_amd64", "cp312-win_amd64"]
+build = [
+    "cp39-win_amd64",
+    "cp310-win_amd64",
+    "cp311-win_amd64",
+    "cp312-win_amd64",
+    "cp313-win_amd64",
+    "cp314-win_amd64",
+]
 test-command = "python -c \"import tappa; print('tappa', tappa.__file__)\""
 
 [tool.cibuildwheel.windows]

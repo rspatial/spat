@@ -11,7 +11,7 @@ simplest way to get a working build depends on your platform.
 pip install tappa
 ```
 
-Wheels are published on PyPI for CPython 3.9 – 3.12 on Windows x64. The wheels
+Wheels are published on PyPI for CPython 3.9 – 3.14 on Windows x64. The wheels
 bundle the native GDAL / GEOS / PROJ DLLs (built with vcpkg via `delvewheel`),
 so no extra system libraries are required.
 
