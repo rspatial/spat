@@ -85,7 +85,7 @@ def _get_window(x):
 @public(_CppRaster)
 class SpatRaster(SpatObject):
     """
-    Raster data: a grid with one or more layers. Use :func:`tappa.rast` to
+    Raster data: a grid with one or more layers. Use :func:`spat.rast` to
     create a SpatRaster or to open a file.
 
     * ``r[[0]]``, ``r[["name"]]``, ``r[[0, 2]]`` select layers.
@@ -440,7 +440,7 @@ class SpatRaster(SpatObject):
     def rasterize(self, x: Any, *args: Any, **kwargs: Any) -> "SpatRaster":
         """
         Rasterize vector data *x* to the geometry of this raster. The same as
-        ``x.rasterize(self, ...)``; see :meth:`tappa.SpatVector.rasterize`.
+        ``x.rasterize(self, ...)``; see :meth:`spat.SpatVector.rasterize`.
         """
         args = tuple(unwrap(a) for a in args)
         kwargs = {k: unwrap(v) for k, v in kwargs.items()}

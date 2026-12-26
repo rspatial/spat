@@ -2,20 +2,20 @@
 import numpy as np
 import pytest
 
-import tappa as pt
+import spat
 from path_utils import skip_if_missing_inst_ex
 
 
 @pytest.fixture
 def elev():
     """File-backed single-layer raster."""
-    return pt.rast(skip_if_missing_inst_ex("elev.tif"))
+    return spat.rast(skip_if_missing_inst_ex("elev.tif"))
 
 
 @pytest.fixture
 def logo():
     """File-backed three-layer raster."""
-    return pt.rast(skip_if_missing_inst_ex("logo.tif"))
+    return spat.rast(skip_if_missing_inst_ex("logo.tif"))
 
 
 # --- cell order ------------------------------------------------------------
@@ -23,7 +23,7 @@ def logo():
 @pytest.mark.parametrize("as_type", [np.asarray, np.ndarray.tolist])
 def test_rast_matrix_keeps_rows_and_columns(as_type):
     m = np.arange(1, 7, dtype=float).reshape(2, 3)
-    r = pt.rast(as_type(m))
+    r = spat.rast(as_type(m))
     np.testing.assert_array_equal(r.as_matrix(wide=True), m)
     # same as R: values(rast(matrix(1:6, 2, byrow=TRUE)))
     np.testing.assert_array_equal(r.values().ravel(), [1, 2, 3, 4, 5, 6])
@@ -43,12 +43,12 @@ def test_set_values_accepts_as_array(logo):
 
 def test_set_values_nrow_ncol_matrix():
     m = np.arange(6, dtype=float).reshape(2, 3)
-    r = pt.rast(nrows=2, ncols=3).set_values(m)
+    r = spat.rast(nrows=2, ncols=3).set_values(m)
     np.testing.assert_array_equal(r.as_matrix(wide=True), m)
 
 
 def test_set_values_flat_is_layer_by_layer():
-    r = pt.rast(nrows=2, ncols=3, nlyrs=2).set_values(np.arange(12))
+    r = spat.rast(nrows=2, ncols=3, nlyrs=2).set_values(np.arange(12))
     np.testing.assert_array_equal(r.values()[:, 1], np.arange(6, 12))
 
 
@@ -94,7 +94,7 @@ def test_focal_custom_function_from_file(elev):
 def test_missing_attributes():
     """missing text became "NA", and missing integers a large negative number"""
     import pandas as pd
-    v = pt.vect(["POINT (0 0)", "POINT (1 1)", "POINT (2 2)"])
+    v = spat.vect(["POINT (0 0)", "POINT (1 1)", "POINT (2 2)"])
     d = v.set_values(pd.DataFrame({
         "s": ["a", None, "NA"], "i": pd.array([1, None, 3], dtype="Int64"),
         "b": pd.array([True, None, False], dtype="boolean")})).values()

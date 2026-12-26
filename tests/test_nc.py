@@ -9,10 +9,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-pytest.importorskip("tappa._terra")
+pytest.importorskip("spat._terra")
 
 from path_utils import skip_if_missing_inst_ex
-import tappa as pt
+import spat
 
 
 @pytest.fixture
@@ -31,31 +31,31 @@ class TestDefaultSingleSubds:
     """rast(f, subds='t2m') — default md (auto-detect, md=None → C++ 2)."""
 
     def test_nlyr(self, nc_path):
-        r = pt.rast(nc_path, subds="t2m")
+        r = spat.rast(nc_path, subds="t2m")
         assert r.nlyr == 48
 
     def test_dim(self, nc_path):
-        r = pt.rast(nc_path, subds="t2m")
+        r = spat.rast(nc_path, subds="t2m")
         assert (r.nrow, r.ncol, r.nlyr) == (3, 3, 48)
 
     def test_values_cell_1_1(self, nc_path):
-        r = pt.rast(nc_path, subds="t2m")
+        r = spat.rast(nc_path, subds="t2m")
         v = r.values()
         assert v.shape == (9, 48)
         np.testing.assert_allclose(v[0, 0], 296.9571, atol=1e-3)
 
     def test_values_cell_9_1(self, nc_path):
-        r = pt.rast(nc_path, subds="t2m")
+        r = spat.rast(nc_path, subds="t2m")
         v = r.values()
         np.testing.assert_allclose(v[8, 0], 297.0769, atol=1e-3)
 
     def test_values_cell_1_48(self, nc_path):
-        r = pt.rast(nc_path, subds="t2m")
+        r = spat.rast(nc_path, subds="t2m")
         v = r.values()
         np.testing.assert_allclose(v[0, 47], 296.9695, atol=1e-3)
 
     def test_extract(self, nc_path, xy_point):
-        r = pt.rast(nc_path, subds="t2m")
+        r = spat.rast(nc_path, subds="t2m")
         e = r.extract(xy_point)
         val = e.iloc[0, 1]
         np.testing.assert_allclose(float(val), 297.0172, atol=1e-3)
@@ -66,25 +66,25 @@ class TestDefaultSingleSubds:
 class TestMdTrueSingleSubds:
 
     def test_nlyr(self, nc_path):
-        r = pt.rast(nc_path, subds="t2m", md=True)
+        r = spat.rast(nc_path, subds="t2m", md=True)
         assert r.nlyr == 48
 
     def test_dim(self, nc_path):
-        r = pt.rast(nc_path, subds="t2m", md=True)
+        r = spat.rast(nc_path, subds="t2m", md=True)
         assert (r.nrow, r.ncol, r.nlyr) == (3, 3, 48)
 
     def test_values_cell_1_1(self, nc_path):
-        r = pt.rast(nc_path, subds="t2m", md=True)
+        r = spat.rast(nc_path, subds="t2m", md=True)
         v = r.values()
         np.testing.assert_allclose(v[0, 0], 296.9571, atol=1e-3)
 
     def test_values_cell_9_1(self, nc_path):
-        r = pt.rast(nc_path, subds="t2m", md=True)
+        r = spat.rast(nc_path, subds="t2m", md=True)
         v = r.values()
         np.testing.assert_allclose(v[8, 0], 297.0769, atol=1e-3)
 
     def test_extract(self, nc_path, xy_point):
-        r = pt.rast(nc_path, subds="t2m", md=True)
+        r = spat.rast(nc_path, subds="t2m", md=True)
         e = r.extract(xy_point)
         val = e.iloc[0, 1]
         np.testing.assert_allclose(float(val), 297.0172, atol=1e-3)
@@ -96,13 +96,13 @@ class TestMdEquivalence:
     """For a single subds, default and md=True must give identical results."""
 
     def test_values_equal(self, nc_path):
-        r1 = pt.rast(nc_path, subds="t2m")
-        r2 = pt.rast(nc_path, subds="t2m", md=True)
+        r1 = spat.rast(nc_path, subds="t2m")
+        r2 = spat.rast(nc_path, subds="t2m", md=True)
         np.testing.assert_array_equal(r1.values(), r2.values())
 
     def test_extract_equal(self, nc_path, xy_point):
-        r1 = pt.rast(nc_path, subds="t2m")
-        r2 = pt.rast(nc_path, subds="t2m", md=True)
+        r1 = spat.rast(nc_path, subds="t2m")
+        r2 = spat.rast(nc_path, subds="t2m", md=True)
         e1 = r1.extract(xy_point)
         e2 = r2.extract(xy_point)
         np.testing.assert_array_equal(
@@ -117,15 +117,15 @@ class TestDefaultAllVars:
     """rast(f) — all variables, default md."""
 
     def test_nlyr(self, nc_path):
-        r = pt.rast(nc_path)
+        r = spat.rast(nc_path)
         assert r.nlyr == 336
 
     def test_dim(self, nc_path):
-        r = pt.rast(nc_path)
+        r = spat.rast(nc_path)
         assert (r.nrow, r.ncol, r.nlyr) == (3, 3, 336)
 
     def test_varnames(self, nc_path):
-        r = pt.rast(nc_path)
+        r = spat.rast(nc_path)
         vn = r.varnames
         for name in ("d2m", "sp", "ssrd", "t2m", "tp", "u10", "v10"):
             assert name in vn
@@ -133,13 +133,13 @@ class TestDefaultAllVars:
     def test_first_value(self, nc_path):
         # Variable order follows the driver (not alphabetical); check a known
         # scaled value by layer name (d2m), same as terra test_nc.R.
-        r = pt.rast(nc_path)
+        r = spat.rast(nc_path)
         v = r.values()
         i_d2m = next(i for i, n in enumerate(r.names) if n.startswith("d2m"))
         np.testing.assert_allclose(v[0, i_d2m], 295.4049, atol=1e-3)
 
     def test_extract_ncol(self, nc_path, xy_point):
-        r = pt.rast(nc_path)
+        r = spat.rast(nc_path)
         e = r.extract(xy_point)
         assert e.shape[1] == 336 or e.shape[1] == 337  # 336 + optional ID
 
@@ -150,17 +150,17 @@ class TestMdTrueAllVars:
     """md=True must give identical results to default for all vars."""
 
     def test_nlyr(self, nc_path):
-        r = pt.rast(nc_path, md=True)
+        r = spat.rast(nc_path, md=True)
         assert r.nlyr == 336
 
     def test_values_match_default(self, nc_path):
-        r1 = pt.rast(nc_path)
-        r2 = pt.rast(nc_path, md=True)
+        r1 = spat.rast(nc_path)
+        r2 = spat.rast(nc_path, md=True)
         np.testing.assert_array_equal(r1.values(), r2.values())
 
     def test_extract_match_default(self, nc_path, xy_point):
-        r1 = pt.rast(nc_path)
-        r2 = pt.rast(nc_path, md=True)
+        r1 = spat.rast(nc_path)
+        r2 = spat.rast(nc_path, md=True)
         e1 = r1.extract(xy_point)
         e2 = r2.extract(xy_point)
         np.testing.assert_array_equal(
@@ -188,14 +188,14 @@ class TestMdFalseVsTrueByName:
     must be identical to md=True."""
 
     def test_single_subds_values(self, nc_path):
-        r0 = pt.rast(nc_path, subds="t2m", md=False)
-        r1 = pt.rast(nc_path, subds="t2m", md=True)
+        r0 = spat.rast(nc_path, subds="t2m", md=False)
+        r1 = spat.rast(nc_path, subds="t2m", md=True)
         v0_aligned = _align_values_by_name(r0, r1)
         np.testing.assert_allclose(v0_aligned, r1.values(), atol=1e-6)
 
     def test_single_subds_extract(self, nc_path, xy_point):
-        r0 = pt.rast(nc_path, subds="t2m", md=False)
-        r1 = pt.rast(nc_path, subds="t2m", md=True)
+        r0 = spat.rast(nc_path, subds="t2m", md=False)
+        r1 = spat.rast(nc_path, subds="t2m", md=True)
         e0 = r0.extract(xy_point)
         e1 = r1.extract(xy_point)
         np.testing.assert_allclose(
@@ -205,14 +205,14 @@ class TestMdFalseVsTrueByName:
         )
 
     def test_all_vars_values(self, nc_path):
-        r0 = pt.rast(nc_path, md=False)
-        r1 = pt.rast(nc_path, md=True)
+        r0 = spat.rast(nc_path, md=False)
+        r1 = spat.rast(nc_path, md=True)
         v0_aligned = _align_values_by_name(r0, r1)
         np.testing.assert_allclose(v0_aligned, r1.values(), atol=1e-6)
 
     def test_all_vars_extract(self, nc_path, xy_point):
-        r0 = pt.rast(nc_path, md=False)
-        r1 = pt.rast(nc_path, md=True)
+        r0 = spat.rast(nc_path, md=False)
+        r1 = spat.rast(nc_path, md=True)
         e0 = r0.extract(xy_point)
         e1 = r1.extract(xy_point)
         np.testing.assert_allclose(
@@ -227,33 +227,33 @@ class TestMdFalseVsTrueByName:
 class TestSds:
 
     def test_nsds(self, nc_path):
-        d = pt.sds(nc_path)
+        d = spat.sds(nc_path)
         assert len(d) == 7
 
     def test_names(self, nc_path):
-        d = pt.sds(nc_path)
+        d = spat.sds(nc_path)
         for name in ("u10", "v10", "d2m", "t2m", "sp", "tp", "ssrd"):
             assert name in d.names
 
     def test_u10_nlyr(self, nc_path):
-        d = pt.sds(nc_path)
+        d = spat.sds(nc_path)
         du = d["u10"]
         assert du.nlyr == 48
 
     def test_u10_dim(self, nc_path):
-        d = pt.sds(nc_path)
+        d = spat.sds(nc_path)
         du = d["u10"]
         assert (du.nrow, du.ncol, du.nlyr) == (3, 3, 48)
 
     def test_u10_values(self, nc_path):
-        d = pt.sds(nc_path)
+        d = spat.sds(nc_path)
         du = d["u10"]
         v = du.values()
         np.testing.assert_allclose(v[0, 0], -1.2086, atol=1e-3)
         np.testing.assert_allclose(v[8, 47], -1.0656, atol=1e-3)
 
     def test_u10_extract(self, nc_path, xy_point):
-        d = pt.sds(nc_path)
+        d = spat.sds(nc_path)
         du = d["u10"]
         e = du.extract(xy_point)
         val = e.iloc[0, 1]

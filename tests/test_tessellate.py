@@ -1,12 +1,12 @@
 """
-Tests for tappa.tessellate (parallel to R inst/tinytest/test_tessellate.R).
+Tests for spat.tessellate (parallel to R inst/tinytest/test_tessellate.R).
 """
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-import tappa as pt
+import spat
 
 
 def _attr(v, name):
@@ -23,7 +23,7 @@ def _attr(v, name):
 # ── planar hex grid: exact equal-area tessellation ──────────────────────────
 
 def test_planar_hex_equal_area_pointy():
-    e = pt.ext(0, 100, 0, 100)
+    e = spat.ext(0, 100, 0, 100)
     h = e.tessellate(size=10)
     assert h.nrow > 0
     a = h.expanse(transform=False)
@@ -31,7 +31,7 @@ def test_planar_hex_equal_area_pointy():
 
 
 def test_planar_hex_equal_area_flat_top():
-    e = pt.ext(0, 100, 0, 100)
+    e = spat.ext(0, 100, 0, 100)
     h = e.tessellate(size=12, flat_top=True)
     assert h.nrow > 0
     a = h.expanse(transform=False)
@@ -41,7 +41,7 @@ def test_planar_hex_equal_area_flat_top():
 # ── global geo=True equal-area on the sphere ────────────────────────────────
 
 def test_global_geo_equal_area_count():
-    g = pt.ext(-180, 180, -85, 85).tessellate(size=500000, geo=True)
+    g = spat.ext(-180, 180, -85, 85).tessellate(size=500000, geo=True)
     assert g.nrow == 2320
     ag = g.expanse()
     assert (ag.max() - ag.min()) / ag.mean() < 0.02
@@ -50,8 +50,8 @@ def test_global_geo_equal_area_count():
 # ── adjacent regional grids share the global anchor ─────────────────────────
 
 def test_geo_adjacent_grids_share_anchor():
-    g_eu = pt.ext(-10, 40, 30, 70).tessellate(size=200000, geo=True)
-    g_af = pt.ext(10, 60, -5, 35).tessellate(size=200000, geo=True)
+    g_eu = spat.ext(-10, 40, 30, 70).tessellate(size=200000, geo=True)
+    g_af = spat.ext(10, 60, -5, 35).tessellate(size=200000, geo=True)
     cn_eu = g_eu.centroids().crds().T
     cn_af = g_af.centroids().crds().T
     cn_eu = np.column_stack([cn_eu[0], cn_eu[1]])
@@ -72,7 +72,7 @@ def test_geo_adjacent_grids_share_anchor():
 # ── antimeridian cells: equal counts per latitude row ───────────────────────
 
 def test_antimeridian_equal_per_row():
-    h180 = pt.ext(-180, 180, -80, 80).tessellate(size=500000, geo=True)
+    h180 = spat.ext(-180, 180, -80, 80).tessellate(size=500000, geo=True)
     cn = h180.centroids().crds().T
     lats = np.round(np.array(cn[1]), 4)
     _, counts = np.unique(lats, return_counts=True)
@@ -82,7 +82,7 @@ def test_antimeridian_equal_per_row():
 # ── input validation ────────────────────────────────────────────────────────
 
 def test_size_validation():
-    e = pt.ext(0, 100, 0, 100)
+    e = spat.ext(0, 100, 0, 100)
     with pytest.raises((ValueError, RuntimeError)):
         e.tessellate(size=0)
     with pytest.raises((ValueError, RuntimeError)):
@@ -93,15 +93,15 @@ def test_size_validation():
 
 def test_polyhedron_n_validation():
     with pytest.raises((ValueError, RuntimeError)):
-        pt.tessellate(n=0, type="polyhedron")
+        spat.tessellate(n=0, type="polyhedron")
     with pytest.raises((ValueError, RuntimeError)):
-        pt.tessellate(size=0, type="polyh")
+        spat.tessellate(size=0, type="polyh")
 
 
 # ── polyhedron base case (Goldberg G(2, 0)) ─────────────────────────────────
 
 def test_polyhedron_n2():
-    g = pt.tessellate(n=2, type="polyhedrons")
+    g = spat.tessellate(n=2, type="polyhedrons")
     assert g.nrow == 42
     types = _attr(g, "type")
     assert sum(t == "pentagon" for t in types) == 12
@@ -110,7 +110,7 @@ def test_polyhedron_n2():
 # ── n = 10 -> 1002 cells ────────────────────────────────────────────────────
 
 def test_polyhedron_n10():
-    g10 = pt.tessellate(n=10, type="polyhedron")
+    g10 = spat.tessellate(n=10, type="polyhedron")
     assert g10.nrow == 1002
     types = _attr(g10, "type")
     assert sum(t == "pentagon" for t in types) == 12
@@ -121,9 +121,9 @@ def test_polyhedron_n10():
 # ── total area is invariant across resolutions ──────────────────────────────
 
 def test_polyhedron_constant_total_area():
-    ref_area = pt.tessellate(n=2, type="polyhedron").expanse().sum()
+    ref_area = spat.tessellate(n=2, type="polyhedron").expanse().sum()
     for n in (2, 5, 10, 20):
-        g = pt.tessellate(n=n, type="polyhedron")
+        g = spat.tessellate(n=n, type="polyhedron")
         assert g.nrow == 10 * n * n + 2
         assert all(g.is_valid())
         a = g.expanse().sum()
@@ -133,7 +133,7 @@ def test_polyhedron_constant_total_area():
 # ── two pentagons sit on the geographic poles ───────────────────────────────
 
 def test_polyhedron_polar_pentagons():
-    g = pt.tessellate(n=5, type="polyhedron")
+    g = spat.tessellate(n=5, type="polyhedron")
     types = _attr(g, "type")
     pent_idx = [i for i, t in enumerate(types) if t == "pentagon"]
     pent = g.subset(pent_idx)
@@ -151,18 +151,18 @@ def test_polyhedron_polar_pentagons():
 # ── size-derived n ──────────────────────────────────────────────────────────
 
 def test_polyhedron_size_argument():
-    g_size = pt.tessellate(size=2e6, type="polyhedron")
+    g_size = spat.tessellate(size=2e6, type="polyhedron")
     assert g_size.nrow > 0
     types = set(_attr(g_size, "type"))
     assert types <= {"pentagon", "hexagon"}
-    g_small = pt.tessellate(size=5e5, type="polyhedron")
+    g_small = spat.tessellate(size=5e5, type="polyhedron")
     assert g_small.nrow > g_size.nrow
 
 
 # ── extent filter selects a subset including polar edges ────────────────────
 
 def test_polyhedron_extent_filter():
-    g10 = pt.tessellate(n=10, type="polyhedron")
-    g_eq = pt.ext(-30, 30, -10, 10).tessellate(n=10, type="polyhedron", geo=True)
+    g10 = spat.tessellate(n=10, type="polyhedron")
+    g_eq = spat.ext(-30, 30, -10, 10).tessellate(n=10, type="polyhedron", geo=True)
     assert g_eq.nrow > 0
     assert g_eq.nrow < g10.nrow

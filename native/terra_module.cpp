@@ -385,7 +385,7 @@ PYBIND11_MODULE(_terra, m) {
 
 
     // ── SpatOptions ─────────────────────────────────────────────────────────
-    // new objects start with the user's defaults, see tappa.options()
+    // new objects start with the user's defaults, see spat.options()
     static SpatOptions default_options;
     m.def("default_options", []() { return &default_options; },
           py::return_value_policy::reference);

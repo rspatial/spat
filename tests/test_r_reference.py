@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import tappa as pt
+import spat
 from path_utils import inst_ex_file
 
 REF = {}
@@ -65,35 +65,35 @@ class Linear:
 
 
 def data():
-    r, l = pt.rast(inst_ex_file("elev.tif")), pt.rast(inst_ex_file("logo.tif"))
-    v = pt.vect(inst_ex_file("lux.shp"))
+    r, l = spat.rast(inst_ex_file("elev.tif")), spat.rast(inst_ex_file("logo.tif"))
+    v = spat.vect(inst_ex_file("lux.shp"))
     p = v.centroids()
     p["z"] = np.asarray(p["POP"]) / 1000
     return r, l, v, p
 
 
 def line(*xy):
-    return pt.vect(np.array([[1, 1, *i] for i in xy], dtype=float), type="lines", crs="EPSG:4326")
+    return spat.vect(np.array([[1, 1, *i] for i in xy], dtype=float), type="lines", crs="EPSG:4326")
 
 
 def new_methods():
     r, l, v, p = data()
-    x = pt.rast([r, r.terrain("slope")])
+    x = spat.rast([r, r.terrain("slope")])
     x.names = ["a", "b"]
     m = Linear(x.extract(p, id=False), p["z"])
     m2 = Linear(pd.DataFrame(p.crds(), columns=["x", "y"]), p["z"])
     pc, pcc, prc = l.princomp(), l.princomp(cor=True), l.prcomp(scale=True)
-    e0 = pt.rast(r)
-    q = pt.rast(nrows=15, ncols=16, extent=r.extent, crs=r.crs)
+    e0 = spat.rast(r)
+    q = spat.rast(nrows=15, ncols=16, extent=r.extent, crs=r.crs)
     u = r.project("EPSG:32632")
     tf = r.terrain("flowdir")
     pit = tf.pitfinder()
-    bm = l.extract(pt.vect(np.array([[10, 10], [50, 30], [70, 60.0]]), crs=l.crs), id=False)
+    bm = l.extract(spat.vect(np.array([[10, 10], [50, 30], [70, 60.0]]), crs=l.crs), id=False)
     z = v.rasterize(r, "ID_1")
     h = ((z == 2) & (((z.init("cell") + 1) % 7) == 0)).ifel(np.nan, z)
     ln = line((5.8, 49.6), (6.3, 50), (6.1, 49.5))
     ll = line((5.8, 49.6), (6.4, 50))
-    n = pt.netw(v.as_lines())
+    n = spat.netw(v.as_lines())
 
     def time(x, *k):
         x.time = [date(2020, 1, 1) + timedelta(i) for i in k]
@@ -113,10 +113,10 @@ def new_methods():
         "prcomp": lambda: np.r_[prc.sdev, abs(prc.loadings.iloc[:, 0]), prc.scale],
         "predict": lambda: stats(x.predict(m)),
         "predict_const": lambda: stats(x[['a']].predict(m, const={'b':[1, 2]})),
-        "interpolate": lambda: stats(pt.rast(r).interpolate(m2)),
+        "interpolate": lambda: stats(spat.rast(r).interpolate(m2)),
         "regress_num": lambda: stats(l.regress([1, 2, 3])),
         "regress_quad": lambda: stats(l.regress([1, 2, 3], 'y~x+I(x**2)')),
-        "regress_df": lambda: stats(pt.rast([l, l*2]).regress(pd.DataFrame({'q':range(1, 7), 'w':[3, 1, 4, 1, 5, 9]}))),
+        "regress_df": lambda: stats(spat.rast([l, l*2]).regress(pd.DataFrame({'q':range(1, 7), 'w':[3, 1, 4, 1, 5, 9]}))),
         "regress_rast": lambda: stats(l.regress(l*2+l[[1, 2, 0]]*np.array([1, 5, 2]))),
         "focal_pairs": lambda: stats(l.focal_pairs(3, na_rm=True)),
         "focal_pairs2": lambda: stats(l.focal_pairs()),
@@ -183,16 +183,16 @@ def new_methods():
         "netw": lambda: [n.net_nnodes, n.net_nedges, n.net_weights.sum()/1000],
         "path": lambda: n.shortest_path(0, 4)['distance'],
         "linearUnits": lambda: [r.linear_units, v.project('EPSG:32632').linear_units],
-        "samecrs": lambda: [pt.same_crs(r, 'EPSG:4326'), pt.same_crs(r, 'EPSG:32632')],
+        "samecrs": lambda: [spat.same_crs(r, 'EPSG:4326'), spat.same_crs(r, 'EPSG:32632')],
         "fillTime": lambda: np.r_[s.fill_time().nlyr, days(s.fill_time())],
         "mergeTime": lambda: (lambda t: np.r_[t.nlyr, days(t), np.nanmean(t.values(), 0)])(
-            pt.sds([s, s2]).merge_time()),
+            spat.sds([s, s2]).merge_time()),
     }
 
 
 def other_methods():
     r, l, v, p = data()
-    x = pt.rast([r, r.terrain("slope"), r * 2 + 1])
+    x = spat.rast([r, r.terrain("slope"), r * 2 + 1])
     x.names = list("abc")
     z = v.rasterize(r, "ID_1")
     o = l[[0]].init(1)
@@ -210,8 +210,8 @@ def other_methods():
         "zonal_med": lambda: F(x.zonal(z, lambda i:np.nanmedian(i))),
         "zonal_r": lambda: stats(x.zonal(z, 'mean', na_rm=True, as_raster=True)),
         "zonal_w": lambda: F(x.zonal(z, 'mean', w=r, na_rm=True)),
-        "freq": lambda: one(pt.rast([z, z+1]).freq()),
-        "crosstab": lambda: F(pt.rast([z, (r/200).round()]).crosstab()),
+        "freq": lambda: one(spat.rast([z, z+1]).freq()),
+        "crosstab": lambda: F(spat.rast([z, (r/200).round()]).crosstab()),
         "rowSums": lambda: F(x.row_sums(na_rm=True)[39:42]),
         "colMeans": lambda: F(x.col_means(na_rm=True)[39:42]),
         "vals": lambda: F(x.values()[[999, 1999, 2999]]),

@@ -4,13 +4,13 @@ Tests ported from inst/tinytest/test_freq.R
 from collections import Counter
 
 import numpy as np
-import tappa as pt
+import spat
 
 
 class TestFreq:
     def setup_method(self):
         np.random.seed(2)
-        r = pt.rast(nrows=10, ncols=10)
+        r = spat.rast(nrows=10, ncols=10)
         vals = np.random.choice(np.arange(1, 6), size=100)
         self.r = r.set_values(vals.astype(float))
         self.vals = vals

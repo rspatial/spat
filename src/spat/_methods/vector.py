@@ -162,16 +162,16 @@ def agitate(self, maxdist: float) -> Any:
     -------
     SpatVector
     """
-    import tappa as pt
+    import spat
     if not self.is_points:
         raise ValueError("[agitate] this is only possible for points")
     if maxdist < 0:
         raise ValueError("[agitate] maxdist must be positive")
     if maxdist == 0 or self.nrow == 0:
         return self.copy()
-    b = pt.vect(self.crds(), type="points", crs=self.crs).buffer(maxdist)
+    b = spat.vect(self.crds(), type="points", crs=self.crs).buffer(maxdist)
     s = spat_sample(b, [1] * b.nrow)
-    return _set(pt.vect(s.crds(), type="points", crs=self.crs), _values(self))
+    return _set(spat.vect(s.crds(), type="points", crs=self.crs), _values(self))
 
 
 def cartogram(self, var: str, type: str = "nc", inside: bool = False, exp: float = 1) -> Any:
@@ -194,7 +194,7 @@ def cartogram(self, var: str, type: str = "nc", inside: bool = False, exp: float
     -------
     SpatVector
     """
-    import tappa as pt
+    import spat
     if not self.is_polygons:
         raise ValueError("[cartogram] this is only possible for polygons")
     if type not in ("nc", "circles"):
@@ -202,7 +202,7 @@ def cartogram(self, var: str, type: str = "nc", inside: bool = False, exp: float
     v = pd.to_numeric(pd.Series(self[var]), errors="coerce").to_numpy(dtype=float)
     keep = np.flatnonzero(v > 0)
     if len(keep) == 0:
-        return pt.vect("POLYGON EMPTY")
+        return spat.vect("POLYGON EMPTY")
     x, v = self[keep.tolist()], v[keep]
     f = v / v.max()
     exp = np.sqrt(exp if exp > 0 else 1)
@@ -437,7 +437,7 @@ def nearest(
         longitude/latitude coordinates, the locations are searched for among
         nodes that are at most 1 km apart.
     """
-    import tappa as pt
+    import spat
     if method not in ("geo", "haversine", "cosine"):
         raise ValueError("[nearest] method must be 'geo', 'haversine', or 'cosine'")
     x = self.centroids() if self.is_polygons and centroids else self
@@ -454,7 +454,7 @@ def nearest(
     g = np.empty((2 * len(d), 4))
     g[0::2] = np.column_stack([i, i * 0 + 1, d[["from_x", "from_y"]]])
     g[1::2] = np.column_stack([i, i * 0 + 1, d[["to_x", "to_y"]]])
-    return pt.vect(g, type="lines", crs=self.crs).set_values(d)
+    return spat.vect(g, type="lines", crs=self.crs).set_values(d)
 
 
 def furdist(self, y: Any, pairwise: bool = False, unit: str = "m") -> Any:
@@ -693,12 +693,12 @@ def query(
     -------
     SpatVector or pandas.DataFrame
     """
-    import tappa as pt
+    import spat
     v = self._ptr.v
     e = list(v.read_extent)
     if len(e) == 4:
-        e = pt.ext(*e)
-        extent = e if extent is None else e.intersect(pt.ext(extent))
+        e = spat.ext(*e)
+        extent = e if extent is None else e.intersect(spat.ext(extent))
         if extent is None:
             raise ValueError("[query] the extents do not overlap")
     cols = "*"
@@ -720,7 +720,7 @@ def query(
     if v.read_query:
         raise ValueError("[query] a query was used to create this object; "
                          "use that query to make a selection")
-    out = pt.vect(v.source, query=sql, extent=extent, filter=filter, what=what, dialect=dialect)
+    out = spat.vect(v.source, query=sql, extent=extent, filter=filter, what=what, dialect=dialect)
     return out.values() if what == "attributes" else out
 
 

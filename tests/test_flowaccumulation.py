@@ -2,7 +2,7 @@
 Tests ported from inst/tinytest/test_flowAccumulation.R
 """
 import numpy as np
-import tappa as pt
+import spat
 
 
 def test_flow_accumulation():
@@ -16,7 +16,7 @@ def test_flow_accumulation():
         68, 61, 47, 21, 16, 19,
         74, 53, 34, 12, 11, 12,
     ]
-    elev = pt.rast(nrows=6, ncols=6, extent=pt.ext(0, 6, 0, 6))
+    elev = spat.rast(nrows=6, ncols=6, extent=spat.ext(0, 6, 0, 6))
     elev = elev.set_values(np.array(elev_vals, dtype=float))
 
     flowdir_expected = [

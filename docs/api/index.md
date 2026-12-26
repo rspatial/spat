@@ -1,6 +1,6 @@
 # API reference
 
-Objects are created with a function in the {mod}`tappa` module. Everything else
+Objects are created with a function in the {mod}`spat` module. Everything else
 is a method or a property of these objects. This reference is generated from
 the docstrings in the source code.
 
@@ -11,15 +11,15 @@ the docstrings in the source code.
    :toctree: _autosummary
    :nosignatures:
 
-   tappa.rast
-   tappa.vect
-   tappa.ext
-   tappa.sds
-   tappa.sprc
-   tappa.svc
-   tappa.netw
-   tappa.graticule
-   tappa.tessellate
+   spat.rast
+   spat.vect
+   spat.ext
+   spat.sds
+   spat.sprc
+   spat.svc
+   spat.netw
+   spat.graticule
+   spat.tessellate
 ```
 
 ## Classes
@@ -29,15 +29,15 @@ the docstrings in the source code.
    :toctree: _autosummary
    :nosignatures:
 
-   tappa.SpatRaster
-   tappa.SpatVector
-   tappa.SpatExtent
-   tappa.SpatRasterDataset
-   tappa.SpatRasterCollection
-   tappa.SpatVectorCollection
-   tappa.SpatVectorProxy
-   tappa.SpatNetwork
-   tappa.PrincipalComponents
+   spat.SpatRaster
+   spat.SpatVector
+   spat.SpatExtent
+   spat.SpatRasterDataset
+   spat.SpatRasterCollection
+   spat.SpatVectorCollection
+   spat.SpatVectorProxy
+   spat.SpatNetwork
+   spat.PrincipalComponents
 ```
 
 ## Files
@@ -47,10 +47,10 @@ the docstrings in the source code.
    :toctree: _autosummary
    :nosignatures:
 
-   tappa.describe
-   tappa.vector_layers
-   tappa.vrt
-   tappa.vrt_tiles
+   spat.describe
+   spat.vector_layers
+   spat.vrt
+   spat.vrt_tiles
 ```
 
 ## Map elements
@@ -60,9 +60,9 @@ the docstrings in the source code.
    :toctree: _autosummary
    :nosignatures:
 
-   tappa.north
-   tappa.sbar
-   tappa.halo
+   spat.north
+   spat.sbar
+   spat.halo
 ```
 
 ## Coordinates and windows
@@ -72,11 +72,11 @@ the docstrings in the source code.
    :toctree: _autosummary
    :nosignatures:
 
-   tappa.distance_xy
-   tappa.distance_points
-   tappa.proj_pipelines
-   tappa.same_crs
-   tappa.focal_mat
+   spat.distance_xy
+   spat.distance_points
+   spat.proj_pipelines
+   spat.same_crs
+   spat.focal_mat
 ```
 
 ## Options and libraries
@@ -86,15 +86,15 @@ the docstrings in the source code.
    :toctree: _autosummary
    :nosignatures:
 
-   tappa.options
-   tappa.tmp_files
-   tappa.free_ram
-   tappa.lib_version
-   tappa.gdal_drivers
-   tappa.gdal_cache
-   tappa.get_gdal_config
-   tappa.set_gdal_config
-   tappa.clear_vsi_cache
-   tappa.proj_network
-   tappa.proj_paths
+   spat.options
+   spat.tmp_files
+   spat.free_ram
+   spat.lib_version
+   spat.gdal_drivers
+   spat.gdal_cache
+   spat.get_gdal_config
+   spat.set_gdal_config
+   spat.clear_vsi_cache
+   spat.proj_network
+   spat.proj_paths
 ```

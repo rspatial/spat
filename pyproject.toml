@@ -4,10 +4,10 @@ build-backend = "scikit_build_core.build"
 
 
 [project]
-# PyPI / pip name and import package: tappa (see wheel.packages → src/tappa/)
-name = "tappa"
+# PyPI / pip name and import package: spat (see wheel.packages → src/spat/)
+name = "spat"
 version = "0.2.0"
-description = "tappa — Python bindings for the terra geospatial API"
+description = "Spatial data analysis with raster and vector data: the Python version of the R package terra"
 readme = "README.md"
 license = { text = "GPL-3.0-or-later" }
 requires-python = ">=3.9"
@@ -31,8 +31,8 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/rspatial/tappa"
-Repository = "https://github.com/rspatial/tappa"
+Homepage = "https://github.com/rspatial/spat"
+Repository = "https://github.com/rspatial/spat"
 
 
 [tool.scikit-build]
@@ -49,8 +49,8 @@ cmake.build-type = "Release"
 # For local Windows builds, set: $env:SKBUILD_CMAKE_ARGS="-GNinja"
 cmake.args = ["-GUnix Makefiles"]
 
-# The installed package is everything under src/tappa/
-wheel.packages = ["src/tappa"]
+# The installed package is everything under src/spat/
+wheel.packages = ["src/spat"]
 wheel.license-files = []
 
 # Make `pip install -e .` work: build the extension in-place.
@@ -74,7 +74,7 @@ build = [
     "cp313-win_amd64",
     "cp314-win_amd64",
 ]
-test-command = "python -c \"import tappa; print('tappa', tappa.__file__)\""
+test-command = "python -c \"import spat; print('spat', spat.__file__)\""
 
 [tool.cibuildwheel.windows]
 # vcpkg is pre-installed on GitHub Actions windows-latest runners.

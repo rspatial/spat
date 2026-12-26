@@ -2,18 +2,18 @@
 import numpy as np
 import pytest
 
-import tappa as pt
+import spat
 from path_utils import skip_if_missing_inst_ex
 
 
 @pytest.fixture
 def lux():
-    return pt.vect(skip_if_missing_inst_ex("lux.shp"))
+    return spat.vect(skip_if_missing_inst_ex("lux.shp"))
 
 
 @pytest.fixture
 def grid():
-    return pt.rast(nrows=2, ncols=3, vals=[5, 6, 7, 8, 9, 10])
+    return spat.rast(nrows=2, ncols=3, vals=[5, 6, 7, 8, 9, 10])
 
 
 def vals(r):
@@ -39,8 +39,8 @@ def test_match(grid):
 
 
 def test_select_range(grid):
-    s = pt.rast([grid, grid * 10, grid * 100])
-    i = pt.rast(nrows=2, ncols=3, vals=[0, 1, 2, 0, 3, np.nan])
+    s = spat.rast([grid, grid * 10, grid * 100])
+    i = spat.rast(nrows=2, ncols=3, vals=[0, 1, 2, 0, 3, np.nan])
     np.testing.assert_array_equal(
         vals(s.select_range(i)), [5, 60, 700, 8, np.nan, np.nan])
 
@@ -49,17 +49,17 @@ def test_update(grid, tmp_path):
     f = str(tmp_path / "x.tif")
 
     def new():
-        return pt.rast([grid, grid * 10]).write(f, overwrite=True)
+        return spat.rast([grid, grid * 10]).write(f, overwrite=True)
 
     new().update(cells=[0, 5], values=[-1, -2], layer=0)
     np.testing.assert_array_equal(
-        pt.rast(f).values().T, [[-1, 6, 7, 8, 9, -2], [50, 60, 70, 80, 90, 100]])
+        spat.rast(f).values().T, [[-1, 6, 7, 8, 9, -2], [50, 60, 70, 80, 90, 100]])
     new().update(cells=1, values=0, layer=[1])
     np.testing.assert_array_equal(
-        pt.rast(f).values().T, [[5, 6, 7, 8, 9, 10], [50, 0, 70, 80, 90, 100]])
+        spat.rast(f).values().T, [[5, 6, 7, 8, 9, 10], [50, 0, 70, 80, 90, 100]])
     # all layers
     new().update(cells=2, values=0)
-    np.testing.assert_array_equal(pt.rast(f)[2], [0, 0])
+    np.testing.assert_array_equal(spat.rast(f)[2], [0, 0])
     with pytest.raises(IndexError):
         new().update(cells=2, values=0, layer=2)
 
@@ -68,7 +68,7 @@ def test_geom(lux):
     g = lux.geom()
     np.testing.assert_array_equal(np.unique(g[:, 0]), np.arange(12))
     assert g[:, 1].min() == 0
-    v = pt.vect(g, type="polygons", crs=lux.crs)
+    v = spat.vect(g, type="polygons", crs=lux.crs)
     np.testing.assert_allclose(v.expanse(), lux.expanse())
     d = lux.geom(as_df=True)
     assert list(d.columns) == ["geom", "part", "x", "y", "hole"]
@@ -81,20 +81,20 @@ def test_geom_multiple_holes():
         return [(0, 0, x, y, hole) for x, y in xy]
 
     m = np.array(sq(0, 0, 10, 0) + sq(1, 1, 2, 1) + sq(5, 5, 2, 2), dtype=float)
-    v = pt.vect(m, type="polygons", crs="local")
+    v = spat.vect(m, type="polygons", crs="local")
     assert all(v.is_valid())
     np.testing.assert_array_equal(np.unique(v.geom()[:, 4]), [0, 1, 2])
 
 
 def test_subdatasets():
     f = skip_if_missing_inst_ex("nouragues.nc")
-    nms = pt.sds(f).names
-    assert pt.sds(f, ids=[0]).names == nms[:1]
-    assert pt.sds(f, ids=[0, 2]).names == [nms[0], nms[2]]
+    nms = spat.sds(f).names
+    assert spat.sds(f, ids=[0]).names == nms[:1]
+    assert spat.sds(f, ids=[0, 2]).names == [nms[0], nms[2]]
     for i in (0, 1):
-        assert pt.rast(f, subds=i).names[0].startswith(nms[i])
+        assert spat.rast(f, subds=i).names[0].startswith(nms[i])
     with pytest.raises(ValueError):
-        pt.rast(f, subds=-1)
+        spat.rast(f, subds=-1)
 
 
 def test_text_labels(lux):

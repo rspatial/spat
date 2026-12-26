@@ -3,7 +3,7 @@ Tests ported from inst/tinytest/test_global.R
 """
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 from path_utils import skip_if_missing_inst_ex
 
@@ -11,7 +11,7 @@ from path_utils import skip_if_missing_inst_ex
 @pytest.fixture
 def elev():
     """elev.tif with the first 50 rows set to NA"""
-    r = pt.rast(skip_if_missing_inst_ex("elev.tif"))
+    r = spat.rast(skip_if_missing_inst_ex("elev.tif"))
     v = r.values()
     v[: 50 * r.ncol] = np.nan
     return r.set_values(v)
@@ -32,5 +32,5 @@ def test_global_statistic(elev, fun, expected):
 
 
 def test_global_multiple(elev):
-    g = pt.rast([elev, elev * 2]).global_(["min", "max"], na_rm=True)
+    g = spat.rast([elev, elev * 2]).global_(["min", "max"], na_rm=True)
     np.testing.assert_array_equal(g, [[141, 432], [282, 864]])

@@ -168,13 +168,13 @@ def boxplot(self, y: Any = None, maxcell: float = 100_000, ax: Any = None, **kwa
     -------
     matplotlib Axes
     """
-    import tappa as pt
+    import spat
     ax = _axes(ax)
     if y is None:
         v = sample_values(self, maxcell, "boxplot", True)
         data, labs = [i[np.isfinite(i)] for i in v.T], self.names
     else:
-        d = sample_values(pt.rast([self[[0]], y[[0]]]), maxcell, "boxplot", True)
+        d = sample_values(spat.rast([self[[0]], y[[0]]]), maxcell, "boxplot", True)
         d = d[np.isfinite(d).all(axis=1)]
         u = np.unique(d[:, 1])
         data = [d[d[:, 1] == i, 0] for i in u]
@@ -479,8 +479,8 @@ def zoom(self, e: Any, maxcell: float = 100_000, layer: Union[int, str] = 0, **k
     -------
     matplotlib Axes
     """
-    import tappa as pt
-    return sample_raster(self[layer_numbers(self, layer)].crop(pt.ext(e)), maxcell).plot(**kwargs)
+    import spat
+    return sample_raster(self[layer_numbers(self, layer)].crop(spat.ext(e)), maxcell).plot(**kwargs)
 
 
 def zoom_vector(self, e: Any, **kwargs: Any) -> Any:
@@ -497,8 +497,8 @@ def zoom_vector(self, e: Any, **kwargs: Any) -> Any:
     -------
     matplotlib Axes
     """
-    import tappa as pt
-    e = pt.ext(e)
+    import spat
+    e = spat.ext(e)
     ax = self.crop(e).plot(**kwargs)
     ax.set_xlim(e.xmin, e.xmax)
     ax.set_ylim(e.ymin, e.ymax)
@@ -660,9 +660,9 @@ def inext(self, e: Any, y: Any = None, gap: Any = 0) -> Any:
     -------
     SpatVector
     """
-    import tappa as pt
+    import spat
     g = np.resize(np.atleast_1d(gap), 2)
-    e = pt.ext(e)
+    e = spat.ext(e)
     x0, x1, y0, y1 = e.xmin + g[0], e.xmax - g[0], e.ymin + g[1], e.ymax - g[1]
     if x1 <= x0 or y1 <= y0:
         raise ValueError("[inext] the gap is too large")
@@ -703,7 +703,7 @@ def inset(self, loc: str = "topleft", scale: float = 0.2, background: Optional[s
     -------
     matplotlib Axes of the inset
     """
-    import tappa as pt
+    import spat
     ax = _plt().gca() if ax is None else ax
     v = [i for i in ("top", "bottom") if i in loc]
     h = [i for i in ("left", "right") if i in loc]
@@ -733,7 +733,7 @@ def inset(self, loc: str = "topleft", scale: float = 0.2, background: Optional[s
     for s in a.spines.values():
         s.set_visible(perimeter)
     if box is not None:
-        b = pt.ext(box)
+        b = spat.ext(box)
         a.plot([b.xmin, b.xmax, b.xmax, b.xmin, b.xmin], [b.ymin, b.ymin, b.ymax, b.ymax, b.ymin],
                color="red", linewidth=1)
     return a
@@ -748,7 +748,7 @@ def plot_extent(self, ax: Any = None, **kwargs: Any) -> Any:
     ax : matplotlib Axes, optional
         Axes to add the rectangle to.
     **kwargs
-        Additional arguments for :meth:`tappa.SpatVector.plot`
+        Additional arguments for :meth:`spat.SpatVector.plot`
 
     Returns
     -------

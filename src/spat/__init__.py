@@ -1,7 +1,7 @@
 """
-tappa — spatial data analysis with raster and vector data.
+spat — spatial data analysis with raster and vector data.
 
-tappa is the Python version of the R package terra, and uses the same C++ code.
+spat is the Python version of the R package terra, and uses the same C++ code.
 
 Create objects with these functions:
 
@@ -15,10 +15,10 @@ Create objects with these functions:
 
 Everything else is a method or a property of these objects::
 
-    import tappa as pt
+    import spat
 
-    r = pt.rast("elev.tif")
-    v = pt.vect("lux.shp")
+    r = spat.rast("elev.tif")
+    v = spat.vect("lux.shp")
     r.nrow, r.names, r.crs                  # properties
     x = r.crop(v).mask(v).aggregate(2)      # methods return a new object
     x.write("result.tif")
@@ -116,7 +116,7 @@ def _temporary_directory() -> None:
 
     from . import _terra
 
-    d = tempfile.mkdtemp(prefix="tappa_")
+    d = tempfile.mkdtemp(prefix="spat_")
     _terra.default_options().tempdir = d
     Finalize(None, shutil.rmtree, args=(d,), kwargs={"ignore_errors": True}, exitpriority=0)
 

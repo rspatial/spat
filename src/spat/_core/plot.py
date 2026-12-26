@@ -6,10 +6,10 @@ Provides ``plot`` (single or multi-layer raster) and ``plot_rgb``
 
 Quick start::
 
-    import terra as pt
+    import terra as spat
     import matplotlib.pyplot as plt
 
-    r = pt.rast("elevation.tif")
+    r = spat.rast("elevation.tif")
     r.plot()
     plt.show()
 """
@@ -28,7 +28,7 @@ from .._terra import SpatOptions, SpatRaster, SpatVector
 
 def _default_palette(n: int = 100) -> List[str]:
     """
-    Return the default tappa colour ramp.
+    Return the default spat colour ramp.
 
     Mirrors R ``terra``'s ``.default.pal()`` — ``map.pal("viridis", 100)`` —
     so plots match what users see in the R package out of the box.
@@ -1112,7 +1112,7 @@ def _reject_layout_kwargs(fname: str, kwargs: Dict[str, Any]) -> None:
             "these helpers are pure overlays. Use v.plot(...) to draw a "
             "SpatVector from scratch (it sizes the figure and chooses the "
             "aspect ratio for you), then add overlays with "
-            f"pt.{fname}(..., ax=...)."
+            f"spat.{fname}(..., ax=...)."
         )
 
 
@@ -1609,7 +1609,7 @@ def _resolve_text_labels(
 def _fit_labels(x: SpatVector, artists: List[Any], ax: Any, border: float) -> None:
     """Move labels that do not fit inside their polygon"""
     from .._wrap import wrap
-    import tappa as pt
+    import spat
 
     ax.figure.canvas.draw()  # the size of the text depends on the size of the map
     to_data = ax.transData.inverted()
@@ -1619,7 +1619,7 @@ def _fit_labels(x: SpatVector, artists: List[Any], ax: Any, border: float) -> No
     for i, a in enumerate(artists):
         e = a.get_window_extent()
         (x0, y0), (x1, y1) = to_data.transform([(e.x0 - pad, e.y0 - pad), (e.x1 + pad, e.y1 + pad)])
-        box = pt.ext(min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)).as_polygons(crs="local")
+        box = spat.ext(min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)).as_polygons(crs="local")
         p = x[[i]]
         if not _contains(p, box):
             a.set_position(_widest_location(p, a.get_position()))
@@ -1634,7 +1634,7 @@ def _widest_location(p: Any, start: Any) -> Any:
     A central location in the widest part of a polygon: the centroid of what is
     left after shrinking the polygon until its convex hull fits inside it.
     """
-    import tappa as pt
+    import spat
 
     def xy(v):
         return tuple(float(i) for i in v.crds()[0][:2])
@@ -1672,7 +1672,7 @@ def _widest_location(p: Any, start: Any) -> Any:
             if _contains(p, c):
                 out = xy(c)
                 break
-    if not _contains(p, pt.vect(np.array([out], dtype=float), type="points", crs="local")):
+    if not _contains(p, spat.vect(np.array([out], dtype=float), type="points", crs="local")):
         out = xy(p.centroids(inside=True))
     return out
 

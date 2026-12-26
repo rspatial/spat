@@ -4,14 +4,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-pytest.importorskip("tappa._terra")
+pytest.importorskip("spat._terra")
 
-import tappa as pt
+import spat
 
 
 def test_rast_from_matrix():
     mi = np.arange(1, 37, dtype=float).reshape(6, 6)
-    ri = pt.rast(mi)
+    ri = spat.rast(mi)
     assert ri.nrow == 6
     assert ri.ncol == 6
     assert ri.nlyr == 1
@@ -31,15 +31,15 @@ def test_rast_resolution():
         pts[:, 0],
         pts[:, 1],
     ])
-    poly = pt.vect(geom, type="polygons", crs="local")
-    r = pt.rast(poly, resolution=2)
+    poly = spat.vect(geom, type="polygons", crs="local")
+    r = spat.rast(poly, resolution=2)
     assert r.nrow == 5
     assert r.ncol == 5
     assert r.res == [2.0, 2.0]
 
 
 def test_rast_ncol_nrow_aliases():
-    r = pt.rast(xmin=0.5, xmax=1.4, ymin=0.6, ymax=1.5, ncol=9, nrow=9, crs="")
+    r = spat.rast(xmin=0.5, xmax=1.4, ymin=0.6, ymax=1.5, ncol=9, nrow=9, crs="")
     assert r.nrow == 9
     assert r.ncol == 9
     assert r.ncell == 81
@@ -53,7 +53,7 @@ def test_as_points_on_lines():
         pts[:, 0],
         pts[:, 1],
     ])
-    lines = pt.vect(geom, type="lines", crs="local")
+    lines = spat.vect(geom, type="lines", crs="local")
     g = lines.as_points()
     assert g.geomtype == "points"
     assert g.nrow == 3

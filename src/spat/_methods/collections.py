@@ -18,12 +18,12 @@ def _names(x: Any) -> List[str]:
 
 def _rebuild(x: Any, rasters: Sequence[Any]) -> Any:
     """The same type of object, with other rasters"""
-    import tappa as pt
+    import spat
     if type(x).__name__ == "SpatRasterCollection":
-        out = pt.sprc(list(rasters))
+        out = spat.sprc(list(rasters))
         out.names = x.names
         return out
-    out = pt.sds(list(rasters))
+    out = spat.sds(list(rasters))
     for att in ("names", "long_names", "units"):
         v = list(getattr(x._ptr._ptr, att))
         if len(v) == len(out):
@@ -55,7 +55,7 @@ def extract(self, y: Any, **kwargs: Any) -> List["pd.DataFrame"]:
     y : SpatVector or array
         Locations
     **kwargs
-        Additional arguments for :meth:`tappa.SpatRaster.extract`
+        Additional arguments for :meth:`spat.SpatRaster.extract`
 
     Returns
     -------
@@ -127,7 +127,7 @@ def plot(self, max_n: int = 16, nr: Optional[int] = None, nc: Optional[int] = No
     main : sequence of str, optional
         The titles.
     **kwargs
-        Additional arguments for :meth:`tappa.SpatRaster.plot`
+        Additional arguments for :meth:`spat.SpatRaster.plot`
 
     Returns
     -------
@@ -173,7 +173,7 @@ def app(self, fun: Union[str, Callable], na_rm: bool = False, filename: str = ""
     Parameters
     ----------
     fun : str or callable
-        See :meth:`tappa.SpatRaster.app`
+        See :meth:`spat.SpatRaster.app`
     na_rm : bool
     filename : str
     overwrite : bool
@@ -182,12 +182,12 @@ def app(self, fun: Union[str, Callable], na_rm: bool = False, filename: str = ""
     -------
     SpatRaster
     """
-    import tappa as pt
+    import spat
     nl = _check_nlyr(self, True, "app")
     x = list(self)
-    out = [pt.rast([y[[i % y.nlyr]] for y in x]).app(fun, na_rm=na_rm) for i in range(nl)]
+    out = [spat.rast([y[[i % y.nlyr]] for y in x]).app(fun, na_rm=na_rm) for i in range(nl)]
     k = out[0].nlyr
-    out = pt.rast(out)
+    out = spat.rast(out)
     if k == 1:
         big = next(y for y in x if y.nlyr == nl)
         out.names = big.names
@@ -252,7 +252,7 @@ def sapp(self, fun: Callable, *args: Any, **kwargs: Any) -> Any:
 
 def tighten(self) -> Any:
     """
-    Combine data sources where possible; see :meth:`tappa.SpatRaster.tighten`.
+    Combine data sources where possible; see :meth:`spat.SpatRaster.tighten`.
 
     Returns
     -------
@@ -278,7 +278,7 @@ def read_values(self, row: int = 0, nrows: Optional[int] = None, col: int = 0,
                 ncols: Optional[int] = None) -> List[np.ndarray]:
     """
     Read the values of a block of cells for each sub-dataset. See
-    :meth:`tappa.SpatRaster.read_values`.
+    :meth:`spat.SpatRaster.read_values`.
 
     Returns
     -------
@@ -297,7 +297,7 @@ def merge_time(self, fun: Union[str, Callable] = "mean", filename: str = "",
     Parameters
     ----------
     fun : str or callable
-        See :meth:`tappa.SpatRaster.app`
+        See :meth:`spat.SpatRaster.app`
     filename : str
     overwrite : bool
 
@@ -305,7 +305,7 @@ def merge_time(self, fun: Union[str, Callable] = "mean", filename: str = "",
     -------
     SpatRaster
     """
-    import tappa as pt
+    import spat
     rs = list(self)
     tms = []
     for x in rs:
@@ -325,10 +325,10 @@ def merge_time(self, fun: Union[str, Callable] = "mean", filename: str = "",
         if len(y) == 1:
             out.append(y[0])
         else:
-            z = pt.rast(y).app(fun)
+            z = spat.rast(y).app(fun)
             z.names = y[0].names
             out.append(z)
-    out = pt.rast(out)
+    out = spat.rast(out)
     out._ptr.setTime([int(i) for i in times], rs[0]._ptr.timestep, rs[0]._ptr.timezone)
     messages(out._ptr, "merge_time")
     return out.write(filename, overwrite=overwrite) if filename else out
@@ -378,10 +378,10 @@ def vrt(self, filename: str = "", options: Sequence[str] = (), overwrite: bool =
     -------
     SpatRaster or str
     """
-    import tappa as pt
+    import spat
     x = self._ptr._ptr
     opt = spatoptions(filename, overwrite)
     f = x.make_vrt([options] if isinstance(options, str) else list(options), False, opt)
     messages(x, "vrt")
     messages(opt, "vrt")
-    return f if return_filename else pt.rast(f)
+    return f if return_filename else spat.rast(f)

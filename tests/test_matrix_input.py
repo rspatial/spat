@@ -5,7 +5,7 @@ Creates rasters from numpy arrays using rast() + setValues().
 """
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 
 def make_from_matrix(m, extent=None):
@@ -28,7 +28,7 @@ def make_from_matrix(m, extent=None):
     else:
         xmin, xmax, ymin, ymax = float(extent[0]), float(extent[1]), float(extent[2]), float(extent[3])
 
-    r = pt.rast(nrows=nrows, ncols=ncols, nlyrs=nlyrs,
+    r = spat.rast(nrows=nrows, ncols=ncols, nlyrs=nlyrs,
              xmin=xmin, xmax=xmax, ymin=ymin, ymax=ymax)
     r = r.set_values(flat)
     return r
@@ -37,7 +37,7 @@ def make_from_matrix(m, extent=None):
 def test_rast_from_2d_array_is_spatraster():
     m = np.arange(1, 13, dtype=float).reshape(3, 4)
     r = make_from_matrix(m)
-    assert isinstance(r, pt.SpatRaster)
+    assert isinstance(r, spat.SpatRaster)
 
 
 def test_rast_from_1col_array():
@@ -89,7 +89,7 @@ def test_rast_custom_extent():
 
 def test_rast_explicit_dims():
     """Explicit dimension keywords produce correct extent."""
-    r = pt.rast(nrows=4, ncols=4, xmin=0, xmax=1, ymin=0, ymax=1)
+    r = spat.rast(nrows=4, ncols=4, xmin=0, xmax=1, ymin=0, ymax=1)
     assert r.xmin == pytest.approx(0)
     assert r.xmax == pytest.approx(1)
     assert r.ymin == pytest.approx(0)

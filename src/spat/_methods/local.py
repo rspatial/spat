@@ -366,7 +366,7 @@ def rasterize_win(
     -------
     SpatRaster
     """
-    import tappa as pt
+    import spat
     if not self.is_points:
         raise ValueError("[rasterize_win] the SpatVector must have points")
     win = win.lower()
@@ -417,12 +417,12 @@ def rasterize_win(
     out = template(y, nl, nms)
     empty = template(y, 1)
     e, hy = y.extent, y.yres / 2
-    pts = pt.vect(xy, type="points", crs=self.crs) if win == "buffer" else None
+    pts = spat.vect(xy, type="points", crs=self.crs) if win == "buffer" else None
     px, py, pid = xy[:, 0].tolist(), xy[:, 1].tolist(), np.arange(len(xy), dtype=float).tolist()
 
     def values(row, nr):
         ys = empty.y_from_row([row, row + nr - 1])
-        rb = empty.crop(pt.ext(e.xmin, e.xmax, ys[1] - hy, ys[0] + hy))
+        rb = empty.crop(spat.ext(e.xmin, e.xmax, ys[1] - hy, ys[0] + hy))
         if win == "buffer":
             b = rb.init("cell").as_polygons(aggregate=False).buffer(size[0])
             pairs = np.asarray(b.relate(pts, "intersects", pairs=True)).reshape(-1, 2)

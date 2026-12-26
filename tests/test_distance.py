@@ -17,18 +17,18 @@ def coords():
 
 
 import pytest
-import tappa as pt
+import spat
 
 def test_distance_planar_sequential():
     """Sequential planar distances: 0, sqrt(2), sqrt(2), sqrt(2)."""
-    d = pt.distance_xy(coords(), lonlat=False, sequential=True, method="geo")
+    d = spat.distance_xy(coords(), lonlat=False, sequential=True, method="geo")
     expected = [0, SQ2, SQ2, SQ2]
     np.testing.assert_array_almost_equal(d, expected)
 
 
 def test_distance_planar_pairwise():
     """Pairwise planar distances (upper triangle, row-major)."""
-    d = pt.distance_xy(coords(), lonlat=False, sequential=False, method="geo")
+    d = spat.distance_xy(coords(), lonlat=False, sequential=False, method="geo")
     expected = [SQ2, 2 * SQ2, 3 * SQ2, SQ2, 2 * SQ2, SQ2]
     mat = np.asarray(d)
     if mat.ndim == 2:
@@ -40,14 +40,14 @@ def test_distance_planar_pairwise():
 
 def test_distance_lonlat_sequential():
     """Sequential geodesic distances along the diagonal."""
-    d = pt.distance_xy(coords(), lonlat=True, sequential=True, method="geo")
+    d = spat.distance_xy(coords(), lonlat=True, sequential=True, method="geo")
     expected = [0.0, 156899.6, 156876.1, 156829.3]
     np.testing.assert_array_almost_equal(d, expected, decimal=0)
 
 
 def test_distance_lonlat_pairwise():
     """Pairwise geodesic distances (upper triangle)."""
-    d = pt.distance_xy(coords(), lonlat=True, sequential=False, method="geo")
+    d = spat.distance_xy(coords(), lonlat=True, sequential=False, method="geo")
     expected = [156899.6, 313775.7, 470605.0, 156876.1, 313705.4, 156829.3]
     mat = np.asarray(d)
     if mat.ndim == 2:

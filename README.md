@@ -1,6 +1,6 @@
-# tappa
+# spat
 
-tappa is the Python version of the *R* [terra package](https://github.com/rspatial/terra).
+spat is the Python version of the *R* [terra package](https://github.com/rspatial/terra).
 
 Note that this is an alpha (very early) version!
 
@@ -50,8 +50,8 @@ route on Windows.
 2. **Create a conda environment** and install the geospatial dependencies:
 
    ```powershell
-   conda create -n tappa python=3.12
-   conda activate tappa
+   conda create -n spat python=3.12
+   conda activate spat
    conda install -c conda-forge gdal geos proj pybind11 cmake ninja
    ```
 
@@ -68,18 +68,18 @@ route on Windows.
    "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsall.bat" x64
    ```
 
-5. **Build and install** from the **tappa** repository root.
+5. **Build and install** from the **spat** repository root.
    The `SKBUILD_CMAKE_ARGS` variable tells scikit-build-core to use Ninja
    instead of Unix Makefiles on Windows:
 
    ```cmd
-   cd C:\path\to\tappa
+   cd C:\path\to\spat
    set SKBUILD_CMAKE_ARGS=-GNinja
    pip install -e .
    ```
 
    scikit-build-core runs CMake automatically and places the compiled
-   `_terra.pyd` extension inside `src/tappa/`.
+   `_terra.pyd` extension inside `src/spat/`.
 
    > **Note:** if you see a CMake error about mismatched generators, delete the
    > `build/` directory first: `rmdir /s /q build`
@@ -87,8 +87,8 @@ route on Windows.
 6. **Verify**:
 
    ```python
-   import tappa as pt
-   r = pt.rast()
+   import spat
+   r = spat.rast()
    print(r)
    ```
 
@@ -110,7 +110,7 @@ sudo apt-get install -y libgdal-dev libgeos-dev libproj-dev cmake
 # Fedora / RHEL
 sudo dnf install -y gdal-devel geos-devel proj-devel cmake
 
-cd /path/to/tappa
+cd /path/to/spat
 python3 -m venv .venv
 source .venv/bin/activate
 pip install scikit-build-core pybind11 numpy pandas matplotlib
@@ -124,7 +124,7 @@ pip install -e .
 ```bash
 brew install gdal geos proj cmake
 
-cd /path/to/tappa
+cd /path/to/spat
 python3 -m venv .venv
 source .venv/bin/activate
 pip install scikit-build-core pybind11 numpy pandas matplotlib
@@ -136,13 +136,13 @@ pip install -e .
 ## Usage
 
 ```python
-import tappa as pt
+import spat
 import matplotlib.pyplot as plt
 
 # Create / read a raster
 f = "https://github.com/rspatial/terra/raw/refs/heads/master/inst/ex/elev.tif"
-r = pt.rast(f)
-e = pt.ext(6, 6.4, 49.5, 50)
+r = spat.rast(f)
+e = spat.ext(6, 6.4, 49.5, 50)
 x = r.crop(e)
 
 # Inspect
@@ -154,7 +154,7 @@ r.plot()
 plt.show()
 
 # Work with extents
-e = pt.ext(-180, 180, -90, 90)
+e = spat.ext(-180, 180, -90, 90)
 print(e)
 
 # Arithmetic operators
@@ -164,15 +164,15 @@ mask = r > 500
 
 # Vector
 ff = "https://github.com/rspatial/terra/raw/refs/heads/master/inst/ex/lux.shp"
-v = pt.vect(ff)
+v = spat.vect(ff)
 v
 r.extract(v, fun="mean", na_rm=True)
 ```
 
-tappa has the same functionality, names and default values as R terra, but it
+spat has the same functionality, names and default values as R terra, but it
 uses methods (`r.crop(e)`, not `crop(r, e)`), snake_case names, properties for
 simple attributes (`r.nrow`), and it starts counting at zero. See
-[From R terra to tappa](docs/r-to-python.md).
+[From R terra to spat](docs/r-to-python.md).
 
 ---
 

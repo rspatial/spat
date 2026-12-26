@@ -2,7 +2,7 @@
 The link between the public classes and the implementation.
 
 A public object (``SpatRaster``, ``SpatVector``, ...) holds a C++ object in
-``._ptr``. The functions in ``tappa._core`` take and return C++ objects. The
+``._ptr``. The functions in ``spat._core`` take and return C++ objects. The
 helpers in this module turn such a function into a method, a property, or a
 public function:
 
@@ -169,7 +169,7 @@ _WOPT_DOC = (
     "``{\"datatype\": \"INT2S\", \"gdal\": [\"COMPRESS=DEFLATE\"]}``. You can set "
     "\"datatype\", \"filetype\", \"gdal\" (creation options), \"names\" (of the layers), "
     "\"NAflag\", \"scale\", \"offset\", \"metadata\" and \"statistics\"; and also the options for "
-    "computing in :func:`tappa.options`, such as \"memfrac\".")
+    "computing in :func:`spat.options`, such as \"memfrac\".")
 
 
 def _has_wopt(fn: Callable) -> bool:
@@ -273,7 +273,7 @@ def method(fn: F, *, callback: Iterable[str] = ()) -> F:
 
 def plain(fn: F) -> F:
     """
-    Make a method from a function in ``tappa._methods``. These use public
+    Make a method from a function in ``spat._methods``. These use public
     objects, so that there is nothing to replace.
     """
     @functools.wraps(fn)
@@ -294,7 +294,7 @@ def function(fn: F, name: Optional[str] = None) -> F:
         args, kwargs = _args(args, kwargs, (), names)
         return wrap(fn(*args, **kwargs))
 
-    f.__module__ = "tappa"
+    f.__module__ = "spat"
     f.__name__ = f.__qualname__ = name or fn.__name__
     return f  # type: ignore[return-value]
 

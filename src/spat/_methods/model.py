@@ -544,7 +544,7 @@ class PrincipalComponents:
         return f"PrincipalComponents\n{tab}\n\nloadings\n{self.loadings}"
 
 
-PrincipalComponents.__module__ = "tappa"
+PrincipalComponents.__module__ = "spat"
 
 
 def princomp(

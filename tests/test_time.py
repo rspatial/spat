@@ -3,12 +3,12 @@ Tests ported from inst/tinytest/test_time.R
 """
 from datetime import datetime, timezone
 import pytest
-import tappa as pt
+import spat
 
 
 def test_time_roundtrip():
     """Setting a datetime and retrieving it preserves the value."""
-    r = pt.rast(nrows=2, ncols=2, names="random")
+    r = spat.rast(nrows=2, ncols=2, names="random")
     r = r.set_values([1.0, 2.0, 3.0, 4.0])
     dt = datetime(2000, 1, 2, 12, 12, 12, tzinfo=timezone.utc)
     r_timed = r.set_time([dt])
@@ -21,7 +21,7 @@ def test_time_roundtrip():
 
 def test_time_info_zone():
     """timeInfo() returns timezone information."""
-    r = pt.rast(nrows=2, ncols=2)
+    r = spat.rast(nrows=2, ncols=2)
     r = r.set_values([1.0, 2.0, 3.0, 4.0])
     dt = datetime(2000, 1, 2, 12, 12, 12, tzinfo=timezone.utc)
     r_timed = r.set_time([dt], tz="UTC")

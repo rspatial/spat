@@ -8,10 +8,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-pytest.importorskip("tappa._terra")
+pytest.importorskip("spat._terra")
 
 from path_utils import skip_if_missing_inst_ex
-import tappa as pt
+import spat
 
 
 def _need_pandas(obj):
@@ -22,7 +22,7 @@ def _need_pandas(obj):
 
 def _make_rr():
     """5x5 raster with values 1-25, some NA in corner."""
-    r = pt.rast(nrows=5, ncols=5, xmin=0, xmax=5, ymin=0, ymax=5, crs="local")
+    r = spat.rast(nrows=5, ncols=5, xmin=0, xmax=5, ymin=0, ymax=5, crs="local")
     vals = np.arange(1, 26, dtype=float)
     vals[0] = float("nan")
     vals[1] = float("nan")
@@ -38,7 +38,7 @@ def test_random_unique_cells():
 
 
 def test_random_replace_allows_duplicates():
-    r5 = pt.rast(nrows=3, ncols=3, xmin=0, xmax=3, ymin=0, ymax=3, crs="local")
+    r5 = spat.rast(nrows=3, ncols=3, xmin=0, xmax=3, ymin=0, ymax=3, crs="local")
     r5 = r5.set_values(np.ones(9))
     df = _need_pandas(r5.spat_sample(30, method="random", replace=True, cells=True))
     assert len(df) == 30
@@ -73,7 +73,7 @@ def test_regular_as_raster_coarser():
 
 
 def test_regular_exact_rowcount():
-    r9_template = pt.rast(nrows=5, ncols=5, xmin=0, xmax=5, ymin=0, ymax=5, crs="local")
+    r9_template = spat.rast(nrows=5, ncols=5, xmin=0, xmax=5, ymin=0, ymax=5, crs="local")
     r9_template = r9_template.set_values(np.ones(25))
     df = _need_pandas(
         r9_template.spat_sample(25, method="regular", cells=True, exact=True)

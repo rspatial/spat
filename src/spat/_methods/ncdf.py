@@ -87,7 +87,7 @@ def _time_depth(x: Any):
 
 
 def _write(x, filename, overwrite, timename, atts, gridmap, prec, compression, missval, tags):
-    import tappa as pt
+    import spat
     try:
         import netCDF4
     except ImportError as e:
@@ -215,14 +215,14 @@ def _write(x, filename, overwrite, timename, atts, gridmap, prec, compression, m
         g.geotransform = " ".join(repr(float(v)) for v in (e.xmin, y.xres, 0, e.ymax, 0, -y.yres))
 
         nc.Conventions = "CF-1.4"
-        nc.created_by = f"Python packages netCDF4 and tappa (version {pt.__version__})"
+        nc.created_by = f"Python packages netCDF4 and spat (version {spat.__version__})"
         nc.created_date = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         if tags:
             for k, v in x.metags().items():
                 nc.setncattr(k, v)
         for k, v in _atts(atts).items():
             nc.setncattr(k, v)
-    return pt.sds(filename) if n > 1 else pt.rast(filename)
+    return spat.sds(filename) if n > 1 else spat.rast(filename)
 
 
 def write_cdf_sds(
@@ -288,16 +288,16 @@ def write_cdf(
     **kwargs
         Additional arguments: "timename", "atts", "gridmap", "prec",
         "compression", "missval" and "tags"; see
-        :meth:`tappa.SpatRasterDataset.write_cdf`.
+        :meth:`spat.SpatRasterDataset.write_cdf`.
 
     Returns
     -------
     SpatRaster, or SpatRasterDataset if ``split=True``
     """
-    import tappa as pt
+    import spat
 
     if split:
-        s = pt.sds(list(self))
+        s = spat.sds(list(self))
         s.varnames = self.names if varname is None else varname
         s.longnames = self.names if longname is None else longname
         s.units = self.units if unit is None else unit
@@ -305,7 +305,7 @@ def write_cdf(
     if varname is None:
         varname = self.varnames[0] or os.path.splitext(os.path.basename(filename))[0]
         longname = self.longnames[0] if longname is None and self.varnames[0] else longname
-    s = pt.sds([self])
+    s = spat.sds([self])
     s.varnames, s.longnames = varname, longname or ""
     s.units = self.units[0] if unit is None else unit
     return write_cdf_sds(s, filename, overwrite, **kwargs)

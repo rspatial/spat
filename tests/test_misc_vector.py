@@ -8,15 +8,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-pytest.importorskip("tappa._terra")
+pytest.importorskip("spat._terra")
 
 from path_utils import skip_if_missing_inst_ex
-import tappa as pt
+import spat
 
 
 @pytest.fixture
 def lux():
-    return pt.vect(skip_if_missing_inst_ex("lux.shp"))
+    return spat.vect(skip_if_missing_inst_ex("lux.shp"))
 
 
 def test_geomtype_and_measures(lux):
@@ -44,7 +44,7 @@ def test_simplify_reduces_segments(lux):
 
 
 def test_empty_extent_constructor():
-    e = pt.ext()
+    e = spat.ext()
     assert not e.is_valid
 
 

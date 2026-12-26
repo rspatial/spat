@@ -118,7 +118,7 @@ def vrt(
     -------
     SpatRaster or str
     """
-    import tappa as pt
+    import spat
     x = [_path(i) for i in ([x] if isinstance(x, str) else x)]
     opt = spatoptions(filename, overwrite)
     r = _terra.SpatRaster()
@@ -127,8 +127,8 @@ def vrt(
     messages(r, "vrt")
     messages(opt, "vrt")
     if set_names:
-        nms = ([n for i in x for n in pt.rast(i).names] if "-separate" in options
-               else pt.rast(x[0]).names)
+        nms = ([n for i in x for n in spat.rast(i).names] if "-separate" in options
+               else spat.rast(x[0]).names)
         with open(f, encoding="utf-8") as h:
             lines = h.read().split("\n")
         at = [i for i, k in enumerate(lines) if "band=" in k]
@@ -138,7 +138,7 @@ def vrt(
                 lines[i] += f" <Description>{n}</Description>"
             with open(f, "w", encoding="utf-8") as h:
                 h.write("\n".join(lines))
-    return f if return_filename else pt.rast(f)
+    return f if return_filename else spat.rast(f)
 
 
 def vrt_tiles(x: Any) -> List[str]:
@@ -214,7 +214,7 @@ def options(**kwargs: Any) -> Dict[str, Any]:
 
     Examples
     --------
-    >>> pt.options(memfrac=0.3, tempdir="d:/temp")
+    >>> spat.options(memfrac=0.3, tempdir="d:/temp")
     """
     opt = _terra.default_options()
     gb = 1024 ** 3 / 8
@@ -241,7 +241,7 @@ def tmp_files(remove: bool = False) -> List[str]:
     """
     List the temporary files that were created. These are removed when the
     Python session ends, unless another directory was set with
-    :func:`tappa.options`.
+    :func:`spat.options`.
 
     Parameters
     ----------
@@ -439,7 +439,7 @@ def graticule(lon: Any = 30, lat: Any = 30, crs: str = "") -> Any:
     SpatVector
         Lines with the attributes "h" (is it a parallel?), "lon" and "lat".
     """
-    import tappa as pt
+    import spat
 
     def values(x, limit):
         if np.ndim(x) == 0:
@@ -457,7 +457,7 @@ def graticule(lon: Any = 30, lat: Any = 30, crs: str = "") -> Any:
     for v in lat:
         n += 1
         geom.append(np.column_stack([np.full(len(x), n), np.ones(len(x)), x, np.full(len(x), v)]))
-    out = pt.vect(np.vstack(geom), type="lines", crs="+proj=longlat")
+    out = spat.vect(np.vstack(geom), type="lines", crs="+proj=longlat")
     out = out.set_values(pd.DataFrame({
         "h": [False] * len(lon) + [True] * len(lat),
         "lon": np.concatenate([lon, np.full(len(lat), np.nan)]),

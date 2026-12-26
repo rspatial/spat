@@ -18,10 +18,10 @@ import tempfile
 import numpy as np
 import pytest
 
-pytest.importorskip("tappa._terra")
+pytest.importorskip("spat._terra")
 
-import tappa as pt
-from tappa._core.tile_apply import _auto_tile_size, _tile_apply_extents
+import spat
+from spat._core.tile_apply import _auto_tile_size, _tile_apply_extents
 
 from path_utils import skip_if_missing_inst_ex
 
@@ -31,11 +31,11 @@ from path_utils import skip_if_missing_inst_ex
 # ---------------------------------------------------------------------------
 
 @pytest.fixture
-def elev() -> pt.SpatRaster:
-    return pt.rast(skip_if_missing_inst_ex("elev.tif"))
+def elev() -> spat.SpatRaster:
+    return spat.rast(skip_if_missing_inst_ex("elev.tif"))
 
 
-def _vals(r: pt.SpatRaster) -> np.ndarray:
+def _vals(r: spat.SpatRaster) -> np.ndarray:
     """Read all values of *r* as a flat float array.
 
     The bare ``r.readValues(...)`` C++ method requires an open GDAL handle
@@ -46,12 +46,12 @@ def _vals(r: pt.SpatRaster) -> np.ndarray:
     return r.values(mat=False)
 
 
-def _double(x: pt.SpatRaster) -> pt.SpatRaster:
+def _double(x: spat.SpatRaster) -> spat.SpatRaster:
     """A simple top-level function so it can be pickled to workers."""
     return x * 2.0
 
 
-def _focal_mean(x: pt.SpatRaster, w: int = 11) -> pt.SpatRaster:
+def _focal_mean(x: spat.SpatRaster, w: int = 11) -> spat.SpatRaster:
     return x.focal(w, fun="mean", na_rm=True)
 
 
@@ -109,7 +109,7 @@ def test_tile_apply_explicit_tiles_size(elev):
 def test_tile_apply_explicit_tiles_extent_list(elev):
     """Provide a list of SpatExtent tiles covering the raster."""
     m = elev.get_tile_extents([30, 30])
-    tiles = [pt.SpatExtent(*row) for row in m]
+    tiles = [spat.SpatExtent(*row) for row in m]
     out = elev.tile_apply(_double, tiles=tiles, datatype="FLT8S")
     ref = _double(elev)
     np.testing.assert_array_equal(_vals(out), _vals(ref))
@@ -168,7 +168,7 @@ def test_tile_apply_focal_buffer_warns_with_explicit_tiles(elev):
     with pytest.warns(UserWarning, match="buffer"):
         out = elev.tile_apply(_focal_mean, w=3,
                          tiles=[40, 40], buffer=2, datatype="FLT8S")
-    assert isinstance(out, pt.SpatRaster)
+    assert isinstance(out, spat.SpatRaster)
 
 
 def test_tile_apply_zero_buffer_can_have_seams(elev):
@@ -224,7 +224,7 @@ def test_tile_apply_overlap_fun_assembly(elev):
 # ---------------------------------------------------------------------------
 
 def test_tile_apply_rejects_windowed_input(elev):
-    e = pt.ext(5.75, 5.85, 49.7, 49.8)
+    e = spat.ext(5.75, 5.85, 49.7, 49.8)
     xw = elev.set_window(e)
     assert xw.has_window
     with pytest.raises(ValueError):

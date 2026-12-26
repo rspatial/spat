@@ -8,14 +8,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-pytest.importorskip("tappa._terra")
+pytest.importorskip("spat._terra")
 
 from path_utils import skip_if_missing_inst_ex
-import tappa as pt
+import spat
 
 
 def _c_stack(*layers):
-    return pt.rast(list(layers))
+    return spat.rast(list(layers))
 
 
 def _read_all_values(rr):
@@ -24,13 +24,13 @@ def _read_all_values(rr):
 
 @pytest.fixture
 def logo():
-    return pt.rast(skip_if_missing_inst_ex("logo.tif"))
+    return spat.rast(skip_if_missing_inst_ex("logo.tif"))
 
 
 def test_crop_and_window_values_match(logo):
     x = logo
     y = x * 1.0
-    e = pt.ext(35, 55, 35, 55)
+    e = spat.ext(35, 55, 35, 55)
     z = x.crop(e)
     xw = x.set_window(e)
     yw = y.set_window(e)
@@ -44,7 +44,7 @@ def test_spat_sample_windowed_equals_cropped_skipped(logo):
 
     x = logo
     y = x * 1.0
-    e = pt.ext(35, 55, 35, 55)
+    e = spat.ext(35, 55, 35, 55)
     z = x.crop(e)
     xw = x.set_window(e)
     yw = y.set_window(e)
@@ -86,7 +86,7 @@ def test_spat_sample_same_shape(logo):
     """Non-seeded: windowed and cropped rasters yield same sample dimensions."""
     x = logo
     y = x * 1.0
-    e = pt.ext(35, 55, 35, 55)
+    e = spat.ext(35, 55, 35, 55)
     z = x.crop(e)
     xw = x.set_window(e)
     yw = y.set_window(e)
@@ -105,7 +105,7 @@ def test_extract_matrix_consistency(logo):
 
     x = logo
     y = x * 1.0
-    e = pt.ext(35, 55, 35, 55)
+    e = spat.ext(35, 55, 35, 55)
     z = x.crop(e)
     xw = x.set_window(e)
     yw = y.set_window(e)
@@ -129,7 +129,7 @@ def test_extract_matrix_consistency(logo):
 def test_stacked_sample_columns_skipped_or_lite(logo):
     """R compares cbind(s,...) to spatSample(a); skip exact match, stack exists."""
     x = logo
-    e = pt.ext(35, 55, 35, 55)
+    e = spat.ext(35, 55, 35, 55)
     z = x.crop(e)
     xw = x.set_window(e)
     yw = (x * 1.0).set_window(e)

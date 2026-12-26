@@ -10,13 +10,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import tappa as pt
+import spat
 from path_utils import skip_if_missing_inst_ex
 
 CLASSES = [
-    pt.SpatRaster, pt.SpatVector, pt.SpatExtent,
-    pt.SpatRasterDataset, pt.SpatRasterCollection, pt.SpatVectorCollection,
-    pt.SpatVectorProxy, pt.SpatNetwork,
+    spat.SpatRaster, spat.SpatVector, spat.SpatExtent,
+    spat.SpatRasterDataset, spat.SpatRasterCollection, spat.SpatVectorCollection,
+    spat.SpatVectorProxy, spat.SpatNetwork,
 ]
 
 
@@ -35,8 +35,8 @@ def test_names_are_snake_case():
                 bad.append(n)
             if callable(a):
                 bad += [f"{n}({p})" for p in inspect.signature(a).parameters if p != p.lower()]
-    for n in pt.__all__:
-        a = getattr(pt, n)
+    for n in spat.__all__:
+        a = getattr(spat, n)
         if inspect.isfunction(a):
             bad += [n] if n != n.lower() else []
             bad += [f"{n}({p})" for p in inspect.signature(a).parameters if p != p.lower()]
@@ -44,7 +44,7 @@ def test_names_are_snake_case():
 
 
 def test_module_only_has_constructors_and_helpers():
-    fun = {n for n in pt.__all__ if inspect.isfunction(getattr(pt, n))}
+    fun = {n for n in spat.__all__ if inspect.isfunction(getattr(spat, n))}
     assert fun == {
         # create objects
         "rast", "vect", "ext", "sds", "sprc", "svc", "netw", "graticule", "tessellate",
@@ -69,21 +69,21 @@ def test_everything_is_documented():
 
 
 def test_signatures():
-    s = inspect.signature(pt.SpatRaster.crop)
+    s = inspect.signature(spat.SpatRaster.crop)
     assert list(s.parameters)[:3] == ["self", "y", "snap"]
-    assert pt.SpatRaster.sum.__name__ == "sum"
-    assert "x : SpatRaster" not in pt.SpatRaster.focal.__doc__
+    assert spat.SpatRaster.sum.__name__ == "sum"
+    assert "x : SpatRaster" not in spat.SpatRaster.focal.__doc__
 
 
 def test_internal_imports():
-    """Imports inside functions are not checked when tappa is imported."""
+    """Imports inside functions are not checked when spat is imported."""
     import ast
     import importlib
     from pathlib import Path
 
-    root = Path(pt.__file__).parent
+    root = Path(spat.__file__).parent
     for f in root.rglob("*.py"):
-        parts = ("tappa",) + f.relative_to(root).with_suffix("").parts
+        parts = ("spat",) + f.relative_to(root).with_suffix("").parts
         pkg = ".".join(parts[:-1])
         for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
             if isinstance(n, ast.ImportFrom) and n.level:
@@ -106,22 +106,22 @@ def data(tmp_path_factory):
         pass
 
     d = D()
-    d.elev = pt.rast(skip_if_missing_inst_ex("elev.tif"))
-    d.logo = pt.rast(skip_if_missing_inst_ex("logo.tif"))
-    d.lux = pt.vect(skip_if_missing_inst_ex("lux.shp"))
+    d.elev = spat.rast(skip_if_missing_inst_ex("elev.tif"))
+    d.logo = spat.rast(skip_if_missing_inst_ex("logo.tif"))
+    d.lux = spat.vect(skip_if_missing_inst_ex("lux.shp"))
     d.lines = d.lux.as_lines()
     d.pts = d.lux.centroids()
     d.zones = d.lux.rasterize(d.elev, "ID_1")
     d.cat = d.zones.set_levels(pd.DataFrame({"ID": [1, 2, 3], "name": list("abc")}))
-    d.e = pt.ext(5.9, 6.2, 49.6, 49.9)
-    d.small = pt.rast(nrows=4, ncols=5, nlyrs=3, xmin=0, xmax=5, ymin=0, ymax=4,
+    d.e = spat.ext(5.9, 6.2, 49.6, 49.9)
+    d.small = spat.rast(nrows=4, ncols=5, nlyrs=3, xmin=0, xmax=5, ymin=0, ymax=4,
                       crs="local", vals=np.arange(60.0))
     d.fdir = d.elev.terrain("flowdir")
-    d.sds = pt.sds([d.small, d.small * 2])
-    d.sprc = pt.sprc([d.elev.crop(d.e), d.elev])
-    d.svc = pt.svc([d.lux, d.pts])
-    d.proxy = pt.vect(skip_if_missing_inst_ex("lux.shp"), proxy=True)
-    d.net = pt.netw(d.lines)
+    d.sds = spat.sds([d.small, d.small * 2])
+    d.sprc = spat.sprc([d.elev.crop(d.e), d.elev])
+    d.svc = spat.svc([d.lux, d.pts])
+    d.proxy = spat.vect(skip_if_missing_inst_ex("lux.shp"), proxy=True)
+    d.net = spat.netw(d.lines)
     d.dir = tmp_path_factory.mktemp("api")
     d.file = lambda name: str(d.dir / name)
     d.model = Model()
@@ -161,7 +161,7 @@ RASTER = {
     "chunk": lambda d: d.elev.chunk(lambda x: x * 2, n=50),
     "col_from_cell": lambda d: d.small.col_from_cell(7),
     "colorize": lambda d: d.logo.colorize("col"),
-    "combine_levels": lambda d: pt.rast([d.cat, d.cat]).combine_levels(),
+    "combine_levels": lambda d: spat.rast([d.cat, d.cat]).combine_levels(),
     "contour": lambda d: d.elev.contour(),
     "density": lambda d: d.elev.density(),
     "describe": lambda d: d.elev.describe(),
@@ -180,7 +180,7 @@ RASTER = {
     "inset": lambda d: (d.elev.plot(), d.elev.inset())[1],
     "interp_idw": lambda d: d.elev.interp_idw(d.pts, "z", 0.2),
     "interp_near": lambda d: d.elev.interp_near(d.pts, "z", 0.2),
-    "interpolate": lambda d: pt.rast(d.elev).interpolate(d.model),
+    "interpolate": lambda d: spat.rast(d.elev).interpolate(d.model),
     "k_means": lambda d: d.logo.k_means(seed=1),
     "mem_info": lambda d: d.elev.mem_info(),
     "meta": lambda d: d.elev.meta(),
@@ -258,7 +258,7 @@ RASTER = {
     "cover": lambda d: d.elev.cover(d.elev),
     "crds": lambda d: d.small.crds(),
     "crop": lambda d: d.elev.crop(d.lux[0], mask=True),
-    "crosstab": lambda d: pt.rast([d.zones, d.zones]).crosstab(),
+    "crosstab": lambda d: spat.rast([d.zones, d.zones]).crosstab(),
     "cummax": lambda d: d.small.cummax(),
     "cummin": lambda d: d.small.cummin(),
     "cumprod": lambda d: d.small.cumprod(),
@@ -322,7 +322,7 @@ RASTER = {
     "plot_rgb": lambda d: d.logo.plot_rgb(),
     "project": lambda d: d.elev.project("EPSG:32632"),
     "quantile": lambda d: d.small.quantile(),
-    "range_fill": lambda d: pt.rast([d.small[[0]] * 0 + 1, d.small[[0]] * 0 + 2]).range_fill(4),
+    "range_fill": lambda d: spat.rast([d.small[[0]] * 0 + 1, d.small[[0]] * 0 + 2]).range_fill(4),
     "rapp": lambda d: d.small.rapp(d.small[[0]] * 0, 1, "sum"),
     "rasterize": lambda d: d.elev.rasterize(d.lux, field="POP"),
     "read_values": lambda d: d.elev.read_values(10, 5),
@@ -332,7 +332,7 @@ RASTER = {
     "rescale": lambda d: d.small.rescale(),
     "rev": lambda d: d.small.rev(),
     "roll": lambda d: d.small.roll(2),
-    "rotate": lambda d: pt.rast(xmin=0, xmax=360, vals=np.arange(64800.0)).rotate(),
+    "rotate": lambda d: spat.rast(xmin=0, xmax=360, vals=np.arange(64800.0)).rotate(),
     "round": lambda d: d.small.round(1),
     "row_col_from_cell": lambda d: d.small.row_col_from_cell([1, 2]),
     "row_from_y": lambda d: d.small.row_from_y(0.5),
@@ -404,7 +404,7 @@ VECTOR = {
     "dots": lambda d: (d.lux.plot(), d.lux.dots("POP", 1000, seed=1))[1],
     "empty_geoms": lambda d: d.lux.empty_geoms(),
     "furdist": lambda d: d.lux[0:3].furdist(d.lux[3:5]),
-    "inext": lambda d: d.lux.inext(pt.ext(0, 1, 0, 1)),
+    "inext": lambda d: d.lux.inext(spat.ext(0, 1, 0, 1)),
     "inset": lambda d: (d.elev.plot(), d.lux.inset("bottomright", box=d.e))[1],
     "is_na": lambda d: d.lux.is_na(),
     "min_circle": lambda d: d.lux.min_circle(),
@@ -523,7 +523,7 @@ DATASET = {
     "as_array": lambda d: d.sds.as_array(),
     "extract": lambda d: d.sds.extract([[0.5, 0.5]]),
     "lapp": lambda d: d.sds.lapp(lambda x, y: x + y),
-    "merge_time": lambda d: pt.sds([d.times, d.times * 2]).merge_time(),
+    "merge_time": lambda d: spat.sds([d.times, d.times * 2]).merge_time(),
     "metags": lambda d: d.sds.metags(),
     "plot": lambda d: d.sds.plot(),
     "read_values": lambda d: d.sds.read_values(),
@@ -534,7 +534,7 @@ DATASET = {
     "write_cdf": lambda d: _netcdf() and _named(d.sds).write_cdf(d.file("y.nc"), overwrite=True),
     "collapse": lambda d: d.sds.collapse(),
     "copy": lambda d: d.sds.copy(),
-    "crop": lambda d: d.sds.crop(pt.ext(0, 2, 0, 2)),
+    "crop": lambda d: d.sds.crop(spat.ext(0, 2, 0, 2)),
     "subset": lambda d: d.sds.subset([0]),
     "summary": lambda d: d.sds.summary("sum"),
 }
@@ -546,7 +546,7 @@ COLLECTION = {
     "plot": lambda d: d.sprc.plot(),
     "set_metags": lambda d: d.sprc.set_metags({"a": "b"}),
     "to_memory": lambda d: d.sprc.to_memory(),
-    "vrt": lambda d: pt.sprc([d.elev.write(d.file("v.tif"), overwrite=True)]).vrt(),
+    "vrt": lambda d: spat.sprc([d.elev.write(d.file("v.tif"), overwrite=True)]).vrt(),
     "add": lambda d: d.sprc.copy().add(d.elev),
     "copy": lambda d: d.sprc.copy(),
     "crop": lambda d: d.sprc.crop(d.e),
@@ -599,8 +599,8 @@ def test_method(data, cls, name):
     plt.close("all")
     for x in out if isinstance(out, (list, tuple)) else [out]:
         # all C++ objects are in a public class
-        assert not type(x).__module__.startswith("tappa._")
-        if isinstance(x, pt.SpatRaster):
+        assert not type(x).__module__.startswith("spat._")
+        if isinstance(x, spat.SpatRaster):
             x.values()
             repr(x)
 
@@ -617,7 +617,7 @@ def test_properties(data, cls):
 # --- behavior of the classes -------------------------------------------------
 
 def small(vals=(1, 2, 3, 4), **kw):
-    return pt.rast(nrows=2, ncols=2, xmin=0, xmax=2, ymin=0, ymax=2, crs="local", vals=vals, **kw)
+    return spat.rast(nrows=2, ncols=2, xmin=0, xmax=2, ymin=0, ymax=2, crs="local", vals=vals, **kw)
 
 
 def test_setters_change_the_object_and_methods_do_not():
@@ -630,9 +630,9 @@ def test_setters_change_the_object_and_methods_do_not():
     assert "32632" in s.crs and "32632" not in r.crs
     r.crs = "EPSG:32632"
     assert r.crs == s.crs
-    r.extent = pt.ext(0, 20, 0, 20)
+    r.extent = spat.ext(0, 20, 0, 20)
     assert r.res == [10, 10]
-    r.window = pt.ext(0, 10, 0, 10)
+    r.window = spat.ext(0, 10, 0, 10)
     assert r.has_window and r.ncell == 1
     r.window = None
     assert r.ncell == 4 and r.window is None
@@ -655,7 +655,7 @@ def test_changing_an_extent_does_not_change_the_raster():
 
 def test_copies_are_independent():
     r = small()
-    for s in (r.copy(), copy.copy(r), copy.deepcopy(r), pt.rast(r)):
+    for s in (r.copy(), copy.copy(r), copy.deepcopy(r), spat.rast(r)):
         s.names = ["other"]
         assert r.names == ["lyr.1"]
 
@@ -664,7 +664,7 @@ def test_iteration():
     r = small(vals=range(8), nlyrs=2)
     assert len(r) == 2
     assert [x.values().sum() for x in r] == [6, 22]
-    v = pt.vect(np.array([[0, 0], [1, 1]]), type="points")
+    v = spat.vect(np.array([[0, 0], [1, 1]]), type="points")
     assert [x.nrow for x in v] == [1, 1]
     xmin, xmax, ymin, ymax = r.extent
     assert (xmin, xmax, ymin, ymax) == (0, 2, 0, 2)
@@ -677,16 +677,16 @@ def test_truth_value_of_raster_is_ambiguous():
 
 def test_lists_and_callbacks_have_public_objects():
     r = small()
-    assert pt.rast([r, r]).nlyr == 2
+    assert spat.rast([r, r]).nlyr == 2
     seen = []
 
     def f(x):
         seen.append(type(x))
         return x * 2
 
-    a = pt.rast([r, r]).sapp(f)
+    a = spat.rast([r, r]).sapp(f)
     b = r.tile_apply(f, tiles=[1, 2])
-    assert set(seen) == {pt.SpatRaster}
+    assert set(seen) == {spat.SpatRaster}
     np.testing.assert_array_equal(a.values()[:, 0], [2, 4, 6, 8])
     np.testing.assert_array_equal(b.values()[:, 0], [2, 4, 6, 8])
 
@@ -726,10 +726,10 @@ def test_other_operators():
 # --- blocks ------------------------------------------------------------------
 
 def test_read_and_write_blocks(tmp_path):
-    r = pt.rast(skip_if_missing_inst_ex("logo.tif"))
+    r = spat.rast(skip_if_missing_inst_ex("logo.tif"))
     f = str(tmp_path / "blocks.tif")
     out = r * 1
-    out = pt.rast(nrows=r.nrow, ncols=r.ncol, nlyrs=3, extent=r.extent, crs=r.crs)
+    out = spat.rast(nrows=r.nrow, ncols=r.ncol, nlyrs=3, extent=r.extent, crs=r.crs)
     b = out.write_start(f)
     for row, n in zip(b["row"], b["nrows"]):
         out.write_values(r.read_values(row, n) * 2, row, n)
@@ -745,7 +745,7 @@ def test_read_values_block():
 
 
 def test_merge_table():
-    v = pt.vect(skip_if_missing_inst_ex("lux.shp"))
+    v = spat.vect(skip_if_missing_inst_ex("lux.shp"))
     d = pd.DataFrame({"ID_2": [2, 1], "x": [20, 10]})
     m = v.merge(d)
     assert m.nrow == 2

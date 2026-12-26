@@ -7,7 +7,7 @@ Reference values are from R terra unless noted otherwise. The Python API uses
 import numpy as np
 import pytest
 
-import tappa as pt
+import spat
 from path_utils import skip_if_missing_inst_ex
 
 nan = np.nan
@@ -15,17 +15,17 @@ nan = np.nan
 
 @pytest.fixture
 def elev():
-    return pt.rast(skip_if_missing_inst_ex("elev.tif"))
+    return spat.rast(skip_if_missing_inst_ex("elev.tif"))
 
 
 @pytest.fixture
 def logo():
-    return pt.rast(skip_if_missing_inst_ex("logo.tif"))
+    return spat.rast(skip_if_missing_inst_ex("logo.tif"))
 
 
 @pytest.fixture
 def lux():
-    return pt.vect(skip_if_missing_inst_ex("lux.shp"))
+    return spat.vect(skip_if_missing_inst_ex("lux.shp"))
 
 
 def layer_sums(r):
@@ -33,14 +33,14 @@ def layer_sums(r):
 
 
 def small(vals, nlyrs=1):
-    return pt.rast(nrows=2, ncols=3, nlyrs=nlyrs, vals=vals)
+    return spat.rast(nrows=2, ncols=3, nlyrs=nlyrs, vals=vals)
 
 
 # --- operators ---------------------------------------------------------------
 
 def test_power_and_floor_division():
     a = np.array([-7.0, -1.0, 2.0, 7.0])
-    r = pt.rast(nrows=1, ncols=4, vals=a)
+    r = spat.rast(nrows=1, ncols=4, vals=a)
     for got, expected in [
         (r ** 2, a ** 2), (2 ** r, 2 ** a), (r // 3, a // 3), (20 // r, 20 // a),
         (r ** r, a ** a), (r // r, a // a),
@@ -49,7 +49,7 @@ def test_power_and_floor_division():
 
 
 def test_operators_with_array():
-    r = pt.rast(nrows=1, ncols=4, vals=[-7, -1, 2, 7])
+    r = spat.rast(nrows=1, ncols=4, vals=[-7, -1, 2, 7])
     m = np.array([[3.0]])
     np.testing.assert_allclose((r // m).values().ravel(), [-3, -1, 0, 2])
     np.testing.assert_allclose((r ** m).values().ravel(), [-343, -1, 8, 343])
@@ -78,9 +78,9 @@ def test_extract_fun_weights(elev, lux):
 
 
 def test_extract_fun_multilayer_bind(logo):
-    p = pt.ext(10, 30, 10, 30).as_polygons(crs=logo.crs)
+    p = spat.ext(10, 30, 10, 30).as_polygons(crs=logo.crs)
     e = logo.extract(p, fun="mean", id=False, touches=False)
-    expected = logo.crop(pt.ext(10, 30, 10, 30)).values().mean(axis=0)
+    expected = logo.crop(spat.ext(10, 30, 10, 30)).values().mean(axis=0)
     np.testing.assert_allclose(e.to_numpy()[0], expected)
 
 
@@ -92,7 +92,7 @@ def test_extract_xy(elev):
 # --- cells -------------------------------------------------------------------
 
 def test_cells_extent(elev):
-    k = elev.cells(pt.ext(6, 6.2, 49.6, 49.8))
+    k = elev.cells(spat.ext(6, 6.2, 49.6, 49.8))
     assert (len(k), k.min(), k.max()) == (576, 4496, 6704)
 
 
@@ -107,7 +107,7 @@ def test_cells_polygons(elev, lux):
 
 
 def test_xy_and_rowcol_from_multiple_cells():
-    r = pt.rast(nrows=3, ncols=4, xmin=0, xmax=4, ymin=0, ymax=3)
+    r = spat.rast(nrows=3, ncols=4, xmin=0, xmax=4, ymin=0, ymax=3)
     np.testing.assert_array_equal(
         r.xy_from_cell([0, 1, 5]), [[0.5, 2.5], [1.5, 2.5], [1.5, 1.5]])
     np.testing.assert_array_equal(
@@ -212,9 +212,9 @@ def test_as_factor(logo):
 
 def test_raster_and_extent_relations(elev, lux):
     p = elev.as_polygons(extent=True)
-    np.testing.assert_allclose(pt.ext(p).vector, pt.ext(elev).vector)
+    np.testing.assert_allclose(spat.ext(p).vector, spat.ext(elev).vector)
     assert lux.is_related(elev, "intersects").all()
-    assert lux.is_related(pt.ext(elev), "intersects").all()
+    assert lux.is_related(spat.ext(elev), "intersects").all()
 
 
 def test_nodes(lux):

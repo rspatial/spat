@@ -33,9 +33,9 @@ endif()
 
 # ── terra C++ core (mirrored from rspatial/terra src/) ──────────────────────
 # Lives in terra_lib/; Python package + extension output live under src/.
-# Optional _tappa_cpp_src: legacy CI vendored copy of terra_lib.
-if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/_tappa_cpp_src")
-    set(TERRA_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/_tappa_cpp_src")
+# Optional _spat_cpp_src: legacy CI vendored copy of terra_lib.
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/_spat_cpp_src")
+    set(TERRA_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/_spat_cpp_src")
 elseif (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/terra_lib/spatRaster.cpp")
     set(TERRA_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/terra_lib")
 elseif (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/spatRaster.cpp")
@@ -118,9 +118,9 @@ target_compile_definitions(_terra PRIVATE
 # Place the built .so / .pyd directly inside the Python package directory so
 # an editable install (pip install -e .) works without further configuration.
 set_target_properties(_terra PROPERTIES
-    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/tappa"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/spat"
 )
 
 # Install the extension into the wheel.  Without this, regular (non-editable)
 # installs lack _terra, because the in-tree binary is excluded via .gitignore.
-install(TARGETS _terra LIBRARY DESTINATION tappa)
+install(TARGETS _terra LIBRARY DESTINATION spat)

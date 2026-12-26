@@ -6,23 +6,23 @@ Reference values are from R terra 1.9-68, called with default arguments.
 import numpy as np
 import pytest
 
-import tappa as pt
+import spat
 from path_utils import skip_if_missing_inst_ex
 
 
 @pytest.fixture
 def elev():
-    return pt.rast(skip_if_missing_inst_ex("elev.tif"))
+    return spat.rast(skip_if_missing_inst_ex("elev.tif"))
 
 
 @pytest.fixture
 def logo():
-    return pt.rast(skip_if_missing_inst_ex("logo.tif"))
+    return spat.rast(skip_if_missing_inst_ex("logo.tif"))
 
 
 @pytest.fixture
 def lux():
-    return pt.vect(skip_if_missing_inst_ex("lux.shp"))
+    return spat.vect(skip_if_missing_inst_ex("lux.shp"))
 
 
 @pytest.fixture
@@ -82,7 +82,7 @@ def test_thresh_default_is_otsu(elev):
 
 
 def test_as_data_frame_na_rm(elev, zones):
-    r = pt.rast([(elev > 500).ifel(float("nan"), elev), elev])
+    r = spat.rast([(elev > 500).ifel(float("nan"), elev), elev])
     v = np.isnan(r.values())
     assert len(r.as_data_frame()) == (~v.all(axis=1)).sum()
     assert len(r.as_data_frame(na_rm=True)) == (~v.any(axis=1)).sum()
@@ -91,7 +91,7 @@ def test_as_data_frame_na_rm(elev, zones):
 
 def test_warp_method_for_categories(elev, zones):
     f = zones.as_factor()
-    t = pt.rast(pt.ext(elev), nrows=40, ncols=40, crs=elev.crs)
+    t = spat.rast(spat.ext(elev), nrows=40, ncols=40, crs=elev.crs)
     for x in (f.resample(t), f.project("EPSG:32632")):
         v = x.values()
         assert set(v[~np.isnan(v)]) == {1, 2, 3}
@@ -112,13 +112,13 @@ def test_write_selects_datatype(elev, tmp_path):
 
 @pytest.fixture
 def grid():
-    return pt.rast(nrows=3, ncols=4, xmin=0, xmax=4, ymin=0, ymax=3, crs="local")
+    return spat.rast(nrows=3, ncols=4, xmin=0, xmax=4, ymin=0, ymax=3, crs="local")
 
 
 @pytest.fixture
 def pts():
     xy = np.array([[0.5, 2.5], [1.5, 1.5], [3.5, 0.5]])
-    v = pt.vect(xy, type="points", crs="local")
+    v = spat.vect(xy, type="points", crs="local")
     v["a"] = [1.0, 2.0, 3.0]
     return v
 
@@ -138,27 +138,27 @@ def test_cells_points(grid, pts, elev, lux):
 
 
 def test_cells_pairs():
-    r = pt.rast(nrows=2, ncols=3, vals=[1, 2, 3, 2, 1, 5])
+    r = spat.rast(nrows=2, ncols=3, vals=[1, 2, 3, 2, 1, 5])
     np.testing.assert_array_equal(
         r.cells([2, 5], pairs=True)[0], [[1, 2], [3, 2], [5, 5]])
 
 
 def test_sample_extent():
     for m in ("random", "regular"):
-        s = pt.ext(0, 1, 100, 101).spat_sample(9, method=m, lonlat=False)
+        s = spat.ext(0, 1, 100, 101).spat_sample(9, method=m, lonlat=False)
         assert ((s[:, 0] >= 0) & (s[:, 0] <= 1)).all()
         assert ((s[:, 1] >= 100) & (s[:, 1] <= 101)).all()
 
 
 def test_grid_sample_vector(grid, pts):
-    v = pt.vect(np.array([[0.2, 0.2], [0.3, 0.3], [3.5, 2.5]]), type="points", crs="local")
+    v = spat.vect(np.array([[0.2, 0.2], [0.3, 0.3], [3.5, 2.5]]), type="points", crs="local")
     assert len(v.grid_sample(grid)) == 2
 
 
 # --- methods -----------------------------------------------------------------
 
 def test_more_raster_methods(elev, logo, lux):
-    t = pt.rast(pt.ext(elev), nrows=10, ncols=10, crs=elev.crs)
+    t = spat.rast(spat.ext(elev), nrows=10, ncols=10, crs=elev.crs)
     np.testing.assert_array_equal(
         elev.resample(t, "near").values(), elev.resample(t, "near").values())
     assert elev.as_polygons().geomtype == "polygons"
@@ -195,22 +195,22 @@ def test_subst_and_init_single_value(zones):
 
 
 def test_ext_align_raster(elev):
-    e = pt.ext(5.901, 6.201, 49.601, 49.901).align(elev)
+    e = spat.ext(5.901, 6.201, 49.601, 49.901).align(elev)
     np.testing.assert_allclose(e.vector, [5.9, 6.2, 49.6, 49.9])
 
 
 def test_spin_and_rotate(lux):
     np.testing.assert_allclose(
-        pt.ext(lux.spin(20)).vector,
+        spat.ext(lux.spin(20)).vector,
         [5.68701677, 6.50106273, 49.43662, 50.18646599])
     np.testing.assert_allclose(
-        pt.ext(lux.rotate()).vector,
+        spat.ext(lux.rotate()).vector,
         [-354.2558598, -353.4717479, 49.4478073, 50.1816216])
     np.testing.assert_allclose(
-        pt.ext(lux.rotate(longitude=6, split=False)).vector,
+        spat.ext(lux.rotate(longitude=6, split=False)).vector,
         [-353.99981642, 5.99978209, 49.44780731, 50.18162155])
     np.testing.assert_allclose(
-        pt.ext(lux.rotate(longitude=6)).vector,
+        spat.ext(lux.rotate(longitude=6)).vector,
         [-354.0, 6.0, 49.44780731, 50.18162155])
 
 
@@ -223,8 +223,8 @@ def test_global_weights(elev):
 
 def test_ifel():
     nan = np.nan
-    r = pt.rast(nrows=1, ncols=4, vals=[-2, 0, 5, nan])
-    a = pt.rast(nrows=1, ncols=4, vals=[1, 2, 3, 4])
+    r = spat.rast(nrows=1, ncols=4, vals=[-2, 0, 5, nan])
+    a = spat.rast(nrows=1, ncols=4, vals=[1, 2, 3, 4])
 
     def ifel(yes, no):
         return r.ifel(yes, no).values().ravel()

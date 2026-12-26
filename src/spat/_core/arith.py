@@ -1,7 +1,7 @@
 """
 Arithmetic, comparison, logical, and NA/summary operators for terra objects.
 
-The operators of the public classes (see ``tappa._wrap``) use these functions.
+The operators of the public classes (see ``spat._wrap``) use these functions.
 
 **SpatRaster** supports: ``+  -  *  /  //  %  **`` (cell-wise, with another
 SpatRaster, a scalar, a list of scalars, or a 2-D NumPy array);

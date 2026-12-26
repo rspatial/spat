@@ -4,7 +4,7 @@ Tests ported from inst/tinytest/test_rasterize.R
 import math
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 from path_utils import skip_if_missing_inst_ex
 
@@ -20,8 +20,8 @@ def test_rasterize_cover_by_id():
     first polygon and ~98.5% for the fifth.
     """
     f = find_lux()
-    v = pt.vect(f)
-    r = pt.rast(v, ncols=75, nrows=100)
+    v = spat.vect(f)
+    r = spat.rast(v, ncols=75, nrows=100)
     z = v.rasterize(r, cover=True, by="ID_2")
 
     # R: z[30*75+28]  → 1-based cell index

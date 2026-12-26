@@ -4,7 +4,7 @@ Tests ported from inst/tinytest/test_aggregate.R
 import math
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 
 def _vals(r):
@@ -13,7 +13,7 @@ def _vals(r):
 
 def make_r():
     """4×4 raster with values NA, 2..16."""
-    r = pt.rast(nrows=4, ncols=4, xmin=0, xmax=1, ymin=0, ymax=1)
+    r = spat.rast(nrows=4, ncols=4, xmin=0, xmax=1, ymin=0, ymax=1)
     v = [float("nan")] + list(range(2, 17))
     return r.set_values(v)
 
@@ -48,7 +48,7 @@ def test_aggregate_multilayer_mean():
     """Two-layer raster: mean without na_rm propagates NA in both layers."""
     r = make_r()
     r2 = r * 2
-    rr = pt.rast([r, r2])
+    rr = spat.rast([r, r2])
 
     f = rr.aggregate(2, "mean", na_rm=False)
     result = _vals(f)
@@ -62,7 +62,7 @@ def test_aggregate_multilayer_mean():
 def test_aggregate_multilayer_mean_na_rm():
     r = make_r()
     r2 = r * 2
-    rr = pt.rast([r, r2])
+    rr = spat.rast([r, r2])
 
     f = rr.aggregate(2, "mean", na_rm=True)
     result = _vals(f)
@@ -73,7 +73,7 @@ def test_aggregate_multilayer_mean_na_rm():
 def test_aggregate_multilayer_min_na_rm():
     r = make_r()
     r2 = r * 2
-    rr = pt.rast([r, r2])
+    rr = spat.rast([r, r2])
 
     f = rr.aggregate(2, "min", na_rm=True)
     result = _vals(f)

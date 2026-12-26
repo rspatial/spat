@@ -6,16 +6,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-pytest.importorskip("tappa._terra")
+pytest.importorskip("spat._terra")
 
 from path_utils import skip_if_missing_inst_ex
-import tappa as pt
+import spat
 
 
 # ── projPipelines ────────────────────────────────────────────────────────
 
 def test_proj_pipelines_basic():
-    df = pt.proj_pipelines("EPSG:4326", "EPSG:3857")
+    df = spat.proj_pipelines("EPSG:4326", "EPSG:3857")
     assert df is not None
     assert len(df) > 0
     assert "definition" in df.columns
@@ -25,7 +25,7 @@ def test_proj_pipelines_basic():
 
 
 def test_proj_pipelines_with_aoi():
-    df = pt.proj_pipelines("EPSG:4326", "EPSG:32632", aoi=[5, 45, 15, 55])
+    df = spat.proj_pipelines("EPSG:4326", "EPSG:32632", aoi=[5, 45, 15, 55])
     assert df is not None
     assert len(df) > 0
 
@@ -34,7 +34,7 @@ def test_proj_pipelines_with_aoi():
 
 @pytest.fixture
 def lux():
-    return pt.vect(skip_if_missing_inst_ex("lux.shp"))
+    return spat.vect(skip_if_missing_inst_ex("lux.shp"))
 
 
 def test_project_vector_basic(lux):
@@ -48,7 +48,7 @@ def test_project_vector_allow_ballpark_false(lux):
 
 
 def test_project_vector_pipeline(lux):
-    pipes = pt.proj_pipelines("EPSG:4326", "EPSG:3857")
+    pipes = spat.proj_pipelines("EPSG:4326", "EPSG:3857")
     if pipes is None or len(pipes) == 0:
         pytest.skip("no pipeline available")
     pipe = pipes["definition"].iloc[0]
@@ -61,7 +61,7 @@ def test_project_vector_pipeline(lux):
 
 @pytest.fixture
 def elev():
-    return pt.rast(skip_if_missing_inst_ex("elev.tif"))
+    return spat.rast(skip_if_missing_inst_ex("elev.tif"))
 
 
 def test_project_raster_basic(elev):
@@ -77,7 +77,7 @@ def test_project_raster_allow_ballpark_false(elev):
 
 def test_project_raster_pipeline(elev):
     from_crs = elev.crs
-    pipes = pt.proj_pipelines(from_crs, "EPSG:3857")
+    pipes = spat.proj_pipelines(from_crs, "EPSG:3857")
     if pipes is None or len(pipes) == 0:
         pytest.skip("no pipeline available")
     pipe = pipes["definition"].iloc[0]

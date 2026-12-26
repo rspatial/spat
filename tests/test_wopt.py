@@ -9,12 +9,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import tappa as pt
+import spat
 from path_utils import inst_ex_file
 
-e = pt.rast(inst_ex_file("elev.tif")).aggregate(3)
-rgb = pt.rast(inst_ex_file("logo.tif")).aggregate(4)
-v = pt.vect(inst_ex_file("lux.shp"))
+e = spat.rast(inst_ex_file("elev.tif")).aggregate(3)
+rgb = spat.rast(inst_ex_file("logo.tif")).aggregate(4)
+v = spat.vect(inst_ex_file("lux.shp"))
 p = v.centroids().set_values(pd.DataFrame({"a": range(12)}))
 z = (e / 200).floor()
 u = e.project("EPSG:32632")
@@ -81,8 +81,8 @@ CASES = {
     "regress": lambda k: rgb.regress([1, 2, 3], **k),
     "resample": lambda k: e.resample(e.aggregate(2), **k),
     "rev": lambda k: rgb.rev(**k),
-    "roll": lambda k: pt.rast([rgb, rgb]).roll(3, **k),
-    "roll_c": lambda k: pt.rast([rgb, rgb]).roll(3, lambda i:i.max(), **k),
+    "roll": lambda k: spat.rast([rgb, rgb]).roll(3, **k),
+    "roll_c": lambda k: spat.rast([rgb, rgb]).roll(3, lambda i:i.max(), **k),
     "rotate": lambda k: e.rotate(**k),
     "sapp": lambda k: rgb.sapp(lambda i:i*2, **k),
     "scale_linear": lambda k: e.scale_linear(**k),
@@ -129,16 +129,16 @@ CASES = {
     "V.rasterize": lambda k: v.rasterize(e, "ID_1", **k),
     "V.rasterize_geom": lambda k: v.rasterize_geom(e, **k),
     "V.rasterize_win": lambda k: p.rasterize_win(e, "a", "mean", .2, **k),
-    "S.app": lambda k: pt.sds([rgb, rgb*2]).app("mean", **k),
-    "S.lapp": lambda k: pt.sds([rgb, rgb*2]).lapp(lambda a, b:a+b, **k),
-    "C.merge": lambda k: pt.sprc([e, e.shift(1)]).merge(**k),
-    "C.mosaic": lambda k: pt.sprc([e, e.shift(.1)]).mosaic(**k),
-    "C.impose": lambda k: pt.sprc([e, e.shift(1)]).impose(e.extend(200), **k),
+    "S.app": lambda k: spat.sds([rgb, rgb*2]).app("mean", **k),
+    "S.lapp": lambda k: spat.sds([rgb, rgb*2]).lapp(lambda a, b:a+b, **k),
+    "C.merge": lambda k: spat.sprc([e, e.shift(1)]).merge(**k),
+    "C.mosaic": lambda k: spat.sprc([e, e.shift(.1)]).mosaic(**k),
+    "C.impose": lambda k: spat.sprc([e, e.shift(1)]).impose(e.extend(200), **k),
 }
 
 
 def info(f):
-    d = pt.describe(f)
+    d = spat.describe(f)
     return d if isinstance(d, str) else "\n".join(d)
 
 
@@ -149,7 +149,7 @@ def test_wopt(name, tmp_path):
         warnings.simplefilter("ignore")
         f = str(tmp_path / "a.tif")
         fun({"filename": f, "wopt": {"datatype": "FLT8S", "gdal": ["COMPRESS=DEFLATE"]}})
-        r = pt.rast(f)
+        r = spat.rast(f)
         assert r.datatype == ["FLT8S"]
         assert "COMPRESSION=DEFLATE" in info(f)
         # not only the object, but also the file has these names
@@ -157,7 +157,7 @@ def test_wopt(name, tmp_path):
         nms = [f"q{i}" for i in range(r.nlyr)]
         x = fun({"filename": f, "wopt": {"names": nms}})
         assert x.names == nms
-        assert pt.rast(f).names == nms
+        assert spat.rast(f).names == nms
         if name != "write":
             assert fun({"wopt": {"names": nms}}).names == nms
 
@@ -167,8 +167,8 @@ def test_all_methods():
     have = {i.split(".")[-1].split("_c")[0] for i in CASES} | set(CASES)
     # these need special data, or are tested below
     have |= {"write_start", "rectify", "simplify_levels", "make_tiles", "xapp"}
-    for n in dir(pt.SpatRaster):
-        if getattr(getattr(pt.SpatRaster, n), "_wopt", False):
+    for n in dir(spat.SpatRaster):
+        if getattr(getattr(spat.SpatRaster, n), "_wopt", False):
             assert n in have
 
 
@@ -180,7 +180,7 @@ def test_options(tmp_path):
     assert x.datatype == ["INT2S"]
     d = info(f)
     assert "COMPRESSION" not in d and "NoData Value=-99" in d
-    t = pt.rast(f).metags()
+    t = spat.rast(f).metags()
     assert t["value"][t["name"] == "author"].tolist() == ["me"]
     # the same options can be used without wopt
     x = e.crop(v[[0]], filename=f, overwrite=True, datatype="INT2U", gdal="COMPRESS=LZW")
@@ -190,7 +190,7 @@ def test_options(tmp_path):
     # wopt is not remembered
     assert e.crop(v[[0]], filename=f, overwrite=True).datatype == ["FLT4S"]
     ff = e.make_tiles([10, 10], filename=str(tmp_path / "t_.tif"), wopt={"datatype": "INT2S"})
-    assert pt.rast(ff[0]).datatype == ["INT2S"]
+    assert spat.rast(ff[0]).datatype == ["INT2S"]
 
 
 def test_intermediate_results(tmp_path):

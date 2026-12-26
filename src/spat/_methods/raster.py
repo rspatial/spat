@@ -88,7 +88,7 @@ def identical(self, y: Any) -> bool:
 def add(self, y: Any) -> None:
     """
     Add the layers of another raster. This changes the object, unlike
-    ``pt.rast([r, y])`` that returns a new raster.
+    ``spat.rast([r, y])`` that returns a new raster.
 
     Parameters
     ----------
@@ -252,7 +252,7 @@ def centroids(
     -------
     SpatVector or pandas.DataFrame
     """
-    import tappa as pt
+    import spat
     if not na_rm:
         if weighted:
             raise ValueError("[centroids] you cannot combine weighted=True with na_rm=False")
@@ -263,7 +263,7 @@ def centroids(
         for x in self:
             xy.append(list(x._ptr.centroid(bool(weighted), spatoptions()))[:2])
             messages(x._ptr, "centroids")
-    v = pt.vect(np.asarray(xy, dtype=float), type="points", crs=self.crs)
+    v = spat.vect(np.asarray(xy, dtype=float), type="points", crs=self.crs)
     if lonlat:
         if self.crs == "":
             warnings.warn("[centroids] the crs is not known; centroids are not transformed",
@@ -284,7 +284,7 @@ def simplify_levels(self, filename: str = "", overwrite: bool = False) -> Any:
     -------
     SpatRaster
     """
-    import tappa as pt
+    import spat
     out = []
     for x in self:
         tab = x.levels()[0]
@@ -297,7 +297,7 @@ def simplify_levels(self, filename: str = "", overwrite: bool = False) -> Any:
                 x = x.classify(rcl).set_levels(tab[~labs.duplicated()].reset_index(drop=True))
                 x.names = nms
         out.append(x)
-    out = pt.rast(out)
+    out = spat.rast(out)
     return out.write(filename, overwrite=overwrite) if filename else out
 
 
@@ -713,12 +713,12 @@ def pitfiller(
     -------
     SpatRaster
     """
-    import tappa as pt
+    import spat
     lad = _deviation(deviation_type)
     if flowdir is None:
         flowdir = flow_dir(self, lambda_, deviation_type, max_iters)
     elif isinstance(flowdir, str):
-        flowdir = pt.rast(flowdir)
+        flowdir = spat.rast(flowdir)
     flowdir = flowdir.mask(pit > 0, mask_values=[1])
     return raster(self._ptr.pitfillerm(
         pit._ptr, flowdir._ptr, int(niter), float(lambda_), lad, int(max_iters), float(u),
@@ -742,7 +742,7 @@ def fill_holes(self, nearest: bool = False) -> Any:
     -------
     SpatRaster
     """
-    import tappa as pt
+    import spat
 
     def fill(x):
         r = x
@@ -756,7 +756,7 @@ def fill_holes(self, nearest: bool = False) -> Any:
             if a.nrow > 0:
                 cells = np.unique(np.asarray(x.cells(a))[:, 1])
                 cells = cells[~np.isnan(cells)]
-                pts = pt.vect(self.xy_from_cell(cells), type="points", crs=x.crs)
+                pts = spat.vect(self.xy_from_cell(cells), type="points", crs=x.crs)
                 to = pts.nearest(p, centroids=False)["to_id"].astype(int)
                 v = r.values().copy()
                 v[cells.astype(int), 0] = np.asarray(p[name], dtype=float)[to]
@@ -764,7 +764,7 @@ def fill_holes(self, nearest: bool = False) -> Any:
         r.names = x.names
         return r
 
-    return pt.rast([fill(x) for x in self])
+    return spat.rast([fill(x) for x in self])
 
 
 # ── chunks ──────────────────────────────────────────────────────────────────
@@ -796,7 +796,7 @@ def chunk(
     -------
     SpatRaster
     """
-    import tappa as pt
+    import spat
     if n is None:
         m = mem_info(self, 6)
         k = max(2, round(m["needed"] / max(m["available"], 1e-9)))
@@ -805,16 +805,16 @@ def chunk(
     # the chunks without the buffer
     core = np.asarray(self.get_tile_extents(n, extend=False, buffer=0), dtype=float) \
         if np.any(np.asarray(buffer) > 0) else None
-    tmp = tempfile.mkdtemp(prefix="tappa_")
+    tmp = tempfile.mkdtemp(prefix="spat_")
     try:
         parts = []
         for i, (xmin, xmax, ymin, ymax) in enumerate(g):
-            r = fun(self.set_window(pt.ext(xmin, xmax, ymin, ymax)), *args, **kwargs)
+            r = fun(self.set_window(spat.ext(xmin, xmax, ymin, ymax)), *args, **kwargs)
             f = os.path.join(tmp, f"tmp{i}.tif")
             if core is not None:
-                r = r.crop(pt.ext(*core[i]))
+                r = r.crop(spat.ext(*core[i]))
             parts.append(r.write(f, overwrite=True))
-        out = pt.sprc(parts).merge(filename=filename, overwrite=overwrite)
+        out = spat.sprc(parts).merge(filename=filename, overwrite=overwrite)
         if not out.in_memory and any(str(s).startswith(tmp) for s in out.sources):
             out = out.to_memory()
         return out
@@ -876,7 +876,7 @@ def extract_along(
     -------
     pandas.DataFrame
     """
-    import tappa as pt
+    import spat
     if not y.is_lines:
         raise ValueError("[extract_along] y must be lines")
     empty = template(self, 1)
@@ -891,8 +891,8 @@ def extract_along(
                 (x0, x1), (y0, y1) = sorted([a[0], b[0]]), sorted([a[1], b[1]])
                 if x0 > e.xmax or x1 < e.xmin or y0 > e.ymax or y1 < e.ymin:
                     continue
-                seg = pt.vect(np.array([[1, 1, *a], [1, 1, *b]]), type="lines", crs=self.crs)
-                rc = empty.crop(pt.ext(x0 - margin, x1 + margin, y0 - margin, y1 + margin))
+                seg = spat.vect(np.array([[1, 1, *a], [1, 1, *b]]), type="lines", crs=self.crs)
+                rc = empty.crop(spat.ext(x0 - margin, x1 + margin, y0 - margin, y1 + margin))
                 cxy = np.asarray(seg.rasterize(rc, touches=True).crds(), dtype=float)
                 if len(cxy) == 0:
                     continue
@@ -912,11 +912,11 @@ def extract_along(
         method = "simple"
         if xy:
             if online:
-                pts = pt.vect(c, type="points", crs="local")
+                pts = spat.vect(c, type="points", crs="local")
                 c = np.asarray(pts.nearest(y.set_crs("local")).crds(), dtype=float)
                 method = "bilinear" if bilinear else "simple"
             out["x"], out["y"] = c[:, 0], c[:, 1]
-        v = self.extract(pt.vect(c, type="points", crs=self.crs), method=method, id=False)
+        v = self.extract(spat.vect(c, type="points", crs=self.crs), method=method, id=False)
         out = pd.concat([out, v.reset_index(drop=True)], axis=1)
     drop = [n for n, keep in (("ID", id), ("cell", cells)) if not keep]
     return out.drop(columns=drop)
@@ -940,7 +940,7 @@ def as_contour(self, levels: Any = None, maxcells: float = 100_000) -> Any:
     SpatVector
         Lines, with the attribute "level".
     """
-    import tappa as pt
+    import spat
     from matplotlib.ticker import MaxNLocator
     import contourpy
 
@@ -960,7 +960,7 @@ def as_contour(self, levels: Any = None, maxcells: float = 100_000) -> Any:
             level.append(float(lev))
     if not geom:
         raise ValueError("[as_contour] there are no contour lines for these levels")
-    v = pt.vect(np.vstack(geom), type="lines", crs=self.crs)
+    v = spat.vect(np.vstack(geom), type="lines", crs=self.crs)
     v["level"] = np.array(level)
     return v
 
@@ -976,7 +976,7 @@ def fill_time(self, filename: str = "", overwrite: bool = False) -> Any:
     -------
     SpatRaster
     """
-    import tappa as pt
+    import spat
     if not self.has_time or any(t is None for t in self.time):
         raise ValueError("[fill_time] there are missing time values")
     tm = np.array(self._ptr.time_raw, dtype=float)
@@ -1004,7 +1004,7 @@ def fill_time(self, filename: str = "", overwrite: bool = False) -> Any:
         if len(tm) in idx:
             nms = x.names
             empty = template(x, 1).init(float("nan"))
-            x = pt.rast([x, empty])[idx]
+            x = spat.rast([x, empty])[idx]
             x.names = [nms[i] if i < len(nms) else "" for i in idx]
         x = x.copy()
         x._ptr.setTime([int(i) for i in full], step, zone)

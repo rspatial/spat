@@ -1,4 +1,4 @@
-# Sphinx configuration for the tappa docs site.
+# Sphinx configuration for the spat docs site.
 #
 # Builds with: sphinx-build -b html docs docs/_build/html
 # CI deploys docs/_build/html to GitHub Pages (.github/workflows/docs.yml).
@@ -13,17 +13,17 @@ from datetime import date
 # extension module also has to be built first; see the docs CI workflow.
 sys.path.insert(0, os.path.abspath("../src"))
 
-import tappa  # noqa: E402  (after sys.path manipulation)
+import spat  # noqa: E402  (after sys.path manipulation)
 
 # -- Project info ------------------------------------------------------------
 
-project = "tappa"
+project = "spat"
 author = "Robert J. Hijmans and contributors"
 copyright = f"{date.today().year}, {author}"
 
 # Version comes from the installed package metadata so CI / local builds stay
 # in sync without manually editing this file.
-release = getattr(tappa, "__version__", "0.0.0")
+release = getattr(spat, "__version__", "0.0.0")
 version = ".".join(release.split(".")[:2])
 
 
@@ -60,7 +60,7 @@ myst_enable_extensions = [
 ]
 myst_heading_anchors = 3
 
-# Napoleon: tappa uses a mix of NumPy-style (Parameters / ----------) and
+# Napoleon: spat uses a mix of NumPy-style (Parameters / ----------) and
 # Google-style (Args:) docstrings. Enable both so neither gets rendered as
 # raw reST.
 napoleon_google_docstring = True
@@ -109,13 +109,13 @@ intersphinx_mapping = {
 # -- HTML output -------------------------------------------------------------
 
 html_theme = "furo"
-html_title = "tappa"
+html_title = "spat"
 html_static_path = ["_static"]
 
 html_theme_options = {
     "sidebar_hide_name": False,
     "navigation_with_keys": True,
-    "source_repository": "https://github.com/rspatial/tappa/",
+    "source_repository": "https://github.com/rspatial/spat/",
     "source_branch": "main",
     "source_directory": "docs/",
 }

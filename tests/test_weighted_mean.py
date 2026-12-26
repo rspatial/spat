@@ -4,7 +4,7 @@ Tests ported from inst/tinytest/test_weighted-mean.R
 import math
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 
 def _vals(r):
@@ -17,20 +17,20 @@ def test_weighted_mean_matches_numpy():
     numpy's manual weighted mean with na_rm.
     """
     # Build single-layer rasters with uniform values
-    x = pt.rast(nrows=10, ncols=10, xmin=0, xmax=10)
+    x = spat.rast(nrows=10, ncols=10, xmin=0, xmax=10)
     x = x.set_values(1.0)
-    y = pt.rast(nrows=10, ncols=10, xmin=0, xmax=10)
+    y = spat.rast(nrows=10, ncols=10, xmin=0, xmax=10)
     y = y.set_values(2.0)
-    z = pt.rast(nrows=10, ncols=10, xmin=0, xmax=10)
+    z = spat.rast(nrows=10, ncols=10, xmin=0, xmax=10)
     z = z.set_values(3.0)
 
     # weights raster: layers with values 1, 2, 3
-    wt = pt.rast([x, y, z])
+    wt = spat.rast([x, y, z])
 
     # data raster: layers 1, 2, NA-at-cell-1
     vals = _vals(z).copy()
     vals[0] = float("nan")
-    xt = pt.rast([x, y, z.set_values(vals)])
+    xt = spat.rast([x, y, z.set_values(vals)])
 
     wm = xt.weighted_mean(wt, na_rm=True)
     terra_wm = float(np.nanmin(_vals(wm)))

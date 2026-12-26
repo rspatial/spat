@@ -5,7 +5,7 @@ Note: R's set.seed()/runif() differs from numpy's random; tests with
 random data use deterministic values chosen to exercise the same logic.
 """
 import numpy as np
-import tappa as pt
+import spat
 
 
 def _vals(r):
@@ -20,7 +20,7 @@ def test_classify_3col_include_lowest():
     # R: set.seed(68); runif(9) ≈
     r_vals = [0.8762, 0.7798, 0.3423, 0.8973, 0.4494,
               0.8210, 0.5961, 0.1836, 0.4849]
-    r = pt.rast(nrows=3, ncols=3)
+    r = spat.rast(nrows=3, ncols=3)
     r = r.set_values(r_vals)
     m = np.array([[0, 0.25, 1],
                   [0.25, 0.5, 2],
@@ -31,7 +31,7 @@ def test_classify_3col_include_lowest():
 
 def test_classify_3col_right_false():
     """Bins [0,2), [2,3), [3,8) with right=False."""
-    r = pt.rast(nrows=3, ncols=3)
+    r = spat.rast(nrows=3, ncols=3)
     r = r.set_values(np.arange(9, dtype=float))
     m = np.array([[0, 2, 1],
                   [2, 3, 2],
@@ -42,7 +42,7 @@ def test_classify_3col_right_false():
 
 def test_classify_3col_right_true():
     """Bins (0,2], (2,3], (3,8] with right=True."""
-    r = pt.rast(nrows=3, ncols=3)
+    r = spat.rast(nrows=3, ncols=3)
     r = r.set_values(np.arange(9, dtype=float))
     m = np.array([[0, 2, 1],
                   [2, 3, 2],
@@ -53,7 +53,7 @@ def test_classify_3col_right_true():
 
 def test_classify_3col_right_true_include_lowest():
     """Bins [0,2], (2,3], (3,8] with right=True, include_lowest=True."""
-    r = pt.rast(nrows=3, ncols=3)
+    r = spat.rast(nrows=3, ncols=3)
     r = r.set_values(np.arange(9, dtype=float))
     m = np.array([[0, 2, 1],
                   [2, 3, 2],
@@ -66,7 +66,7 @@ def test_classify_2col_lookup():
     """2-column lookup: remap 1→11, 2→12, 3→13, leave 4+ unchanged."""
     # Use deterministic values (5 classes, 20 cells each)
     v = np.repeat([1., 2., 3., 4., 5.], 20)
-    r = pt.rast(nrows=10, ncols=10)
+    r = spat.rast(nrows=10, ncols=10)
     r = r.set_values(v)
     rcl = np.array([[1, 11], [2, 12], [3, 13]], dtype=float)
     r_out = r.classify(rcl)

@@ -2,7 +2,7 @@
 Tests ported from inst/tinytest/test_arith.R
 """
 import numpy as np
-import tappa as pt
+import spat
 
 
 def _vals(r):
@@ -12,7 +12,7 @@ def _vals(r):
 
 def make_r():
     """2×2 raster filled with 0.5."""
-    r = pt.rast(nrows=2, ncols=2)
+    r = spat.rast(nrows=2, ncols=2)
     return r.set_values(0.5)
 
 

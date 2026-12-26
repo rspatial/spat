@@ -3,19 +3,19 @@ Tests ported from inst/tinytest/test_crosstab.R
 """
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 
 class TestCrosstab:
     def setup_method(self):
         np.random.seed(2)
-        r = pt.rast(nrows=10, ncols=10)
+        r = spat.rast(nrows=10, ncols=10)
         v = np.random.choice(np.arange(1, 6), size=100)
         r = r.set_values(v.astype(float))
         np.random.seed(3)
-        s = pt.rast(nrows=10, ncols=10)
+        s = spat.rast(nrows=10, ncols=10)
         s = s.set_values(np.random.choice(np.arange(1, 4), size=100).astype(float))
-        rs = pt.rast([r, s])
+        rs = spat.rast([r, s])
         self.r = r
         self.s = s
         self.rs = rs

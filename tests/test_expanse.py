@@ -1,5 +1,5 @@
 """
-Tests for expanse() on SpatRaster (rspatial/tappa#1).
+Tests for expanse() on SpatRaster (rspatial/spat#1).
 
 Mirrors R terra::expanse for SpatRaster: area covered by non-NA cells,
 with unit, transform, byValue, zones, wide and usenames arguments.
@@ -10,14 +10,14 @@ import math
 import numpy as np
 import pytest
 
-pytest.importorskip("tappa._terra")
+pytest.importorskip("spat._terra")
 pd = pytest.importorskip("pandas")
 
-import tappa as pt
+import spat
 
 
 def make_lonlat(vals=None, nrows=18, ncols=36):
-    r = pt.rast(nrows=nrows, ncols=ncols)
+    r = spat.rast(nrows=nrows, ncols=ncols)
     if vals is None:
         vals = np.ones(nrows * ncols)
     return r.set_values(list(np.asarray(vals, dtype=float)))
@@ -70,7 +70,7 @@ def test_expanse_invalid_unit():
 # ── planar CRS, transform=False: exact xres*yres accounting ─────────────────
 
 def test_expanse_planar_exact():
-    r = pt.rast(
+    r = spat.rast(
         nrows=10, ncols=10,
         xmin=0, xmax=1000, ymin=0, ymax=1000,
         crs="EPSG:32633",
@@ -113,9 +113,9 @@ def test_expanse_multilayer():
     vals = np.ones(18 * 36)
     vals[: 9 * 36] = np.nan
     r2 = make_lonlat(vals)
-    r = pt.rast([r1, r2]) if hasattr(pt, "rast") else None
+    r = spat.rast([r1, r2]) if hasattr(spat, "rast") else None
     if r is None or not hasattr(r, "nlyr") or r.nlyr != 2:
-        r = pt.rast([r1, r2])
+        r = spat.rast([r1, r2])
     a = r.expanse()
     assert a["layer"].tolist() == [0, 1]
     assert a["area"].iloc[1] == pytest.approx(a["area"].iloc[0] / 2, rel=1e-9)
@@ -168,7 +168,7 @@ def test_expanse_zones_wide():
 
 def test_expanse_zones_geom_mismatch():
     r = make_lonlat()
-    z = pt.rast(nrows=9, ncols=36)
+    z = spat.rast(nrows=9, ncols=36)
     z = z.set_values(list(np.ones(9 * 36)))
     with pytest.raises(Exception):
         r.expanse(zones=z)
@@ -183,7 +183,7 @@ def test_expanse_method_on_raster():
 
 
 def test_expanse_vector_still_works():
-    h = pt.ext(0, 100, 0, 100).tessellate(size=10)
+    h = spat.ext(0, 100, 0, 100).tessellate(size=10)
     a = h.expanse(transform=False)
     assert isinstance(a, np.ndarray)
     assert (a > 0).all()

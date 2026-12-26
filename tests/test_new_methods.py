@@ -6,50 +6,50 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import tappa as pt
+import spat
 from path_utils import inst_ex_file
 
 ELEV, LOGO, LUX = (inst_ex_file(i) for i in ("elev.tif", "logo.tif", "lux.shp"))
 
 
 def small(vals, nlyrs=1, nrows=2, ncols=2):
-    return pt.rast(nrows=nrows, ncols=ncols, nlyrs=nlyrs, xmin=0, xmax=ncols, ymin=0, ymax=nrows,
+    return spat.rast(nrows=nrows, ncols=ncols, nlyrs=nlyrs, xmin=0, xmax=ncols, ymin=0, ymax=nrows,
                    crs="EPSG:32632", vals=vals)
 
 
 # --- rast and vect -----------------------------------------------------------
 
 def test_rast_from_raster_is_a_template():
-    r = pt.rast(LOGO)
-    x = pt.rast(r)
+    r = spat.rast(LOGO)
+    x = spat.rast(r)
     assert not np.any(x.has_values) and x.nlyr == 3 and x.names == r.names
-    x = pt.rast(r, nlyrs=1, names="a", vals=np.arange(r.ncell))
+    x = spat.rast(r, nlyrs=1, names="a", vals=np.arange(r.ncell))
     assert (x.nlyr, x.names) == (1, ["a"])
     np.testing.assert_array_equal(x.values()[:, 0], np.arange(r.ncell))
-    assert pt.rast(r, extent=pt.ext(0, 1, 0, 1)).extent == pt.ext(0, 1, 0, 1)
+    assert spat.rast(r, extent=spat.ext(0, 1, 0, 1)).extent == spat.ext(0, 1, 0, 1)
 
 
 def test_vect_arguments():
-    v = pt.vect(LUX)
-    e = pt.ext(5.9, 6, 49.6, 49.7)
-    assert 0 < pt.vect(LUX, extent=e).nrow < 12
-    assert pt.vect(LUX, filter=v[0]).nrow < 12
-    assert pt.vect(LUX, what="geoms").ncol == 0
+    v = spat.vect(LUX)
+    e = spat.ext(5.9, 6, 49.6, 49.7)
+    assert 0 < spat.vect(LUX, extent=e).nrow < 12
+    assert spat.vect(LUX, filter=v[0]).nrow < 12
+    assert spat.vect(LUX, what="geoms").ncol == 0
     with pytest.raises(TypeError):
-        pt.vect(LUX, no_such_argument=1)
-    w = pt.vect([v[0:2], v[2:5]])
+        spat.vect(LUX, no_such_argument=1)
+    w = spat.vect([v[0:2], v[2:5]])
     assert w.nrow == 5 and w.names == v.names
-    p = pt.vect(np.array([[0, 0], [1, 1.0]]), type="points", atts=pd.DataFrame({"a": [1, 2]}))
+    p = spat.vect(np.array([[0, 0], [1, 1.0]]), type="points", atts=pd.DataFrame({"a": [1, 2]}))
     assert list(p["a"]) == [1, 2]
     d = v.as_data_frame(geom="WKT")
-    w = pt.vect(d, geom="geometry", crs=v.crs)
+    w = spat.vect(d, geom="geometry", crs=v.crs)
     np.testing.assert_allclose(w.expanse(), v.expanse(), rtol=1e-4)
     assert w.names == v.names
 
 
 def test_proxy():
-    p = pt.vect(LUX, proxy=True)
-    v = pt.vect(LUX)
+    p = spat.vect(LUX, proxy=True)
+    v = spat.vect(LUX)
     assert (p.nrow, p.names, p.geomtype) == (12, v.names, "polygons")
     assert list(p.query(start=2, n=3)["ID_2"]) == list(v["ID_2"][2:5])
     x = p.query(vars=["NAME_2", "POP"], where="POP > 40000")
@@ -61,15 +61,15 @@ def test_proxy():
 
 
 def test_svc():
-    v = pt.vect(LUX)
-    s = pt.svc({"a": v, "b": v.centroids()})
+    v = spat.vect(LUX)
+    s = spat.svc({"a": v, "b": v.centroids()})
     assert (len(s), s.names) == (2, ["a", "b"])
     assert s["b"].is_points and s[1:].names == ["b"]
     assert s.extent == v.extent
     s[0] = v[0:2]
     s.add(v.as_lines())
     assert [x.nrow for x in s] == [2, 12, 12]
-    assert pt.vect(s[[0, 0]]).nrow == 4
+    assert spat.vect(s[[0, 0]]).nrow == 4
     assert "32632" in s.project("EPSG:32632").crs
     with pytest.raises(IndexError):
         s[5]
@@ -89,7 +89,7 @@ def two_values(model, d):
 
 
 def test_predict():
-    r = pt.rast(LOGO)
+    r = spat.rast(LOGO)
     p = r.predict(Classes())
     assert list(p.levels()[0].iloc[:, 1]) == ["high", "low"]
     v = r.values()[:, 0]
@@ -102,7 +102,7 @@ def test_predict():
 
 
 def test_predict_missing_values(tmp_path):
-    r = pt.rast(ELEV)
+    r = spat.rast(ELEV)
     f = str(tmp_path / "p.tif")
 
     def fun(m, d):
@@ -132,7 +132,7 @@ def test_predict_factors():
 def test_sklearn():
     pytest.importorskip("sklearn")
     from sklearn.ensemble import RandomForestClassifier
-    r = pt.rast(LOGO)
+    r = spat.rast(LOGO)
     d = r.spat_sample(200, "regular")
     y = np.where(d["red"] > 128, "x", "y")
     m = RandomForestClassifier(10, random_state=1).fit(d, y)
@@ -162,7 +162,7 @@ def test_active_category():
 
 
 def test_custom_functions_use_each_layer():
-    r = pt.rast(LOGO)
+    r = spat.rast(LOGO)
     np.testing.assert_allclose(r.focal(3, lambda x: x.max()).values(), r.focal(3, "max").values())
     x = r.focal(3, lambda x: [x.min(), x.max()])
     assert x.nlyr == 6
@@ -178,13 +178,13 @@ def test_unique():
 
 
 def test_equal():
-    r = pt.rast(ELEV)
+    r = spat.rast(ELEV)
     assert r.identical(r.copy()) and r.all_equal(r + 0)
     x = r.values().copy()
     x[3000] += 1e-3
     y = r.set_values(x)
     assert not r.identical(y) and not r.all_equal(y)
-    assert not r.all_equal(r.crop(pt.ext(6, 6.2, 49.6, 49.8)))
+    assert not r.all_equal(r.crop(spat.ext(6, 6.2, 49.6, 49.8)))
     assert not r.set_names(["x"]).all_equal(r)
 
 
@@ -208,7 +208,7 @@ def test_cells():
 
 
 def test_split_and_levels():
-    r = pt.rast(LOGO)
+    r = spat.rast(LOGO)
     assert [x.names for x in r.split(["a", "b", "a"])] == [["red", "blue"], ["green"]]
     tab = pd.DataFrame({"ID": [1, 2, 3], "x": ["a", "b", "a"]})
     x = small([1, 2, 3, 3]).set_cats(0, tab).simplify_levels()
@@ -217,7 +217,7 @@ def test_split_and_levels():
 
 
 def test_chunk_is_the_same_as_doing_it_at_once():
-    r = pt.rast(ELEV)
+    r = spat.rast(ELEV)
     x = r.chunk(lambda i: i.focal(5, "mean", na_rm=True), n=40, buffer=2)
     np.testing.assert_allclose(x.values(), r.focal(5, "mean", na_rm=True).values())
     assert x.values().shape == (r.ncell, 1) and x.sources == [""]
@@ -239,7 +239,7 @@ def test_local_regression_with_a_constant_variable():
 
 
 def test_colors():
-    r = pt.rast(LOGO)
+    r = spat.rast(LOGO)
     x = r.set_rgb([0, 1, 2])
     assert x.rgb == [0, 1, 2] and x.has_rgb
     x.rgb = None
@@ -287,32 +287,32 @@ def test_metadata(tmp_path):
     assert (r.depth_name, r.depth_unit) == ("level", "km")
     r.depth = None
     assert r.depth is None
-    y = pt.rast([pt.rast(ELEV), pt.rast(ELEV) * 1])
+    y = spat.rast([spat.rast(ELEV), spat.rast(ELEV) * 1])
     d = y.source_info()
     assert list(d["sid"]) == [0, 1] and list(d["band"]) == [1, 0]
-    y = pt.rast(ELEV)
+    y = spat.rast(ELEV)
     y.na_flag = 300
     assert y.values()[~np.isnan(y.values())].min() != 300 and not (y.values() == 300).any()
 
 
 def test_write_cdf(tmp_path):
     pytest.importorskip("netCDF4")
-    r = pt.rast(ELEV)
+    r = spat.rast(ELEV)
     f = str(tmp_path / "a.nc")
     x = r.write_cdf(f, "alt", "altitude", "m", atts={"author": "me"}, prec="short")
     np.testing.assert_allclose(x.values(), r.values())
     assert x.varnames == ["alt"] and x.units == ["m"] and x.longnames == ["altitude"]
-    assert pt.same_crs(x, r) and x.compare_geom(r)
+    assert spat.same_crs(x, r) and x.compare_geom(r)
     with pytest.raises(FileExistsError):
         r.write_cdf(f)
     # time
-    s = pt.rast([r, r * 2, r * 3])
+    s = spat.rast([r, r * 2, r * 3])
     s.time = np.array(["2020-01-01", "2020-01-02", "2020-01-09"], dtype="datetime64[D]")
     x = s.write_cdf(f, "alt", overwrite=True, compression=5)
     assert x.time == s.time
     np.testing.assert_allclose(x.values(), s.values())
     # variables
-    x = pt.sds([s, r])
+    x = spat.sds([s, r])
     x.names, x.units = ["a", "b"], ["m", "km"]
     y = x.write_cdf(f, overwrite=True)
     assert (y.names, y.units, y.nlyr) == (["a", "b"], ["m", "km"], [3, 1])
@@ -333,7 +333,7 @@ def test_write_cdf(tmp_path):
 
 def test_sds():
     a = small(range(8), nlyrs=2)
-    s = pt.sds([a, a * 10])
+    s = spat.sds([a, a * 10])
     np.testing.assert_array_equal(s.app("sum").values(), (a * 11).values())
     np.testing.assert_array_equal(s.lapp(lambda x, y: y - x).values(), (a * 9).values())
     assert s.as_array().shape == (2, 2, 2, 2)
@@ -349,23 +349,23 @@ def test_sds():
 
 
 def test_impose_and_vrt(tmp_path):
-    r = pt.rast(ELEV)
-    parts = [r.crop(pt.ext(5.7, 6.1, 49.4, 50.2)), r.crop(pt.ext(6.1, 6.6, 49.4, 50.2))]
-    x = pt.sprc(parts).impose(r)
+    r = spat.rast(ELEV)
+    parts = [r.crop(spat.ext(5.7, 6.1, 49.4, 50.2)), r.crop(spat.ext(6.1, 6.6, 49.4, 50.2))]
+    x = spat.sprc(parts).impose(r)
     assert x.nlyr == 2 and x.compare_geom(r)
     files = [str(tmp_path / f"{i}.tif") for i in range(2)]
     files = [p.write(f).sources[0] for p, f in zip(parts, files)]
-    v = pt.vrt(files, str(tmp_path / "x.vrt"), set_names=True)
+    v = spat.vrt(files, str(tmp_path / "x.vrt"), set_names=True)
     np.testing.assert_allclose(v.values(), r.values())
     assert v.names == ["elevation"]
-    assert sorted(os.path.basename(i) for i in pt.vrt_tiles(v)) == ["0.tif", "1.tif"]
-    np.testing.assert_allclose(pt.sprc(files).vrt().values(), r.values())
+    assert sorted(os.path.basename(i) for i in spat.vrt_tiles(v)) == ["0.tif", "1.tif"]
+    np.testing.assert_allclose(spat.sprc(files).vrt().values(), r.values())
 
 
 # --- vector data -------------------------------------------------------------
 
 def test_sample():
-    v = pt.vect(LUX)
+    v = spat.vect(LUX)
     s = v.spat_sample(20, seed=1)
     np.testing.assert_array_equal(s.crds(), v.spat_sample(20, seed=1).crds())
     s = v.spat_sample([2] * 12)
@@ -378,8 +378,8 @@ def test_sample():
 
 
 def test_select():
-    v = pt.vect(LUX)
-    w = pt.vect([v, v[0:3]])
+    v = spat.vect(LUX)
+    w = spat.vect([v, v[0:3]])
     assert w.unique().nrow == 12 and w.unique(atts=False).nrow == 12
     x = v.set_values(pd.DataFrame({"a": [1.0, np.nan] * 6, "b": ["x"] * 12}))
     assert x.na_omit("a").nrow == 6 and x.na_omit("").nrow == 6 and x.na_omit().nrow == 12
@@ -389,14 +389,14 @@ def test_select():
 
 
 def test_nearest_ids_start_at_zero():
-    p = pt.vect(np.array([[0, 0], [1, 0], [5, 0.0]]), type="points", crs="EPSG:32632")
+    p = spat.vect(np.array([[0, 0], [1, 0], [5, 0.0]]), type="points", crs="EPSG:32632")
     n = p.nearest()
     assert list(n["to_id"]) == [1, 0, 1] and list(n["distance"]) == [1, 1, 4]
-    q = pt.vect(np.array([[4, 0], [0, 2.0]]), type="points", crs="EPSG:32632")
+    q = spat.vect(np.array([[4, 0], [0, 2.0]]), type="points", crs="EPSG:32632")
     n = p.nearest(q)
     assert list(n["to_id"]) == [1, 1, 0] and list(n["from_id"]) == [0, 1, 2]
     assert p.nearest(q, lines=True).is_lines
-    v = pt.vect(LUX)
+    v = spat.vect(LUX)
     n = v[0:3].nearest(v[8:12], centroids=False)
     d = v[0:3].distance(v[8:12])
     np.testing.assert_array_equal(n["to_id"], d.argmin(axis=1))
@@ -404,7 +404,7 @@ def test_nearest_ids_start_at_zero():
 
 
 def test_zonal_vector():
-    v = pt.vect(LUX)
+    v = spat.vect(LUX)
     z = v.aggregate("ID_1")
     p = v.centroids(inside=True)
     d = p.zonal(z, "sum")
@@ -416,21 +416,21 @@ def test_zonal_vector():
 
 def test_zonal_two_groups():
     x = small([1, 2, 3, 4])
-    z = pt.rast([small([1, 1, 2, 2]), small([1, 2, 1, 1])]).set_names(["a", "b"])
+    z = spat.rast([small([1, 1, 2, 2]), small([1, 2, 1, 1])]).set_names(["a", "b"])
     d = x.zonal(z, "sum", wide=False)
     np.testing.assert_array_equal(d[["a", "b", "value"]], [[1, 1, 1], [1, 2, 2], [2, 1, 7]])
     assert x.zonal(z, "sum").shape == (2, 3)
 
 
 def test_graticule():
-    g = pt.graticule(60, 45, "ESRI:54030")
+    g = spat.graticule(60, 45, "ESRI:54030")
     assert g.nrow == 12 and list(g["h"]) == [False] * 7 + [True] * 5
     assert "54030" in g.crs or "Robinson" in g.crs
 
 
 def test_network(tmp_path):
     xy = np.array([[0, 0], [1, 0], [2, 0], [9, 9]])
-    n = pt.netw(xy, edges=[[0, 1], [1, 2]], crs="EPSG:32632", weights=[5, 7])
+    n = spat.netw(xy, edges=[[0, 1], [1, 2]], crs="EPSG:32632", weights=[5, 7])
     assert (n.net_nnodes, n.net_nedges, n.net_directed) == (4, 2, False)
     p = n.shortest_path(0, [1, 2])
     assert list(p["distance"]) == [5, 12] and list(p["to"]) == [1, 2]
@@ -439,10 +439,10 @@ def test_network(tmp_path):
     with pytest.raises(IndexError):
         n.shortest_path(0, 4)
     f = str(tmp_path / "net")
-    if "GNMFile" in list(pt.gdal_drivers()["name"]):
-        m = pt.netw(pt.vect(LUX).as_lines())
+    if "GNMFile" in list(spat.gdal_drivers()["name"]):
+        m = spat.netw(spat.vect(LUX).as_lines())
         m.write_network(f)
-        assert pt.netw(f).net_nedges == m.net_nedges
+        assert spat.netw(f).net_nedges == m.net_nedges
 
 
 def test_networkx():
@@ -452,71 +452,71 @@ def test_networkx():
         g.add_node(f"n{i}", x=i, y=0)
     g.add_edge("n0", "n1", weight=2)
     g.add_edge("n1", "n2", weight=3)
-    assert list(pt.netw(g).shortest_path(0, 2)["distance"]) == [5]
+    assert list(spat.netw(g).shortest_path(0, 2)["distance"]) == [5]
 
 
 # --- options and libraries ---------------------------------------------------
 
 def test_options(tmp_path):
-    old = pt.options()
+    old = spat.options()
     try:
         assert os.path.isdir(old["tempdir"]) and old["memfrac"] == 0.5
-        pt.options(tempdir=str(tmp_path), todisk=True)
-        x = pt.rast(ELEV).aggregate(2)
+        spat.options(tempdir=str(tmp_path), todisk=True)
+        x = spat.rast(ELEV).aggregate(2)
         assert os.path.dirname(os.path.abspath(x.sources[0])) == os.path.abspath(str(tmp_path))
-        assert len(pt.tmp_files()) == 1
+        assert len(spat.tmp_files()) == 1
         with pytest.raises(ValueError):
-            pt.options(nope=1)
+            spat.options(nope=1)
         with pytest.raises(ValueError):
-            pt.options(tempdir="/no/such/dir")
+            spat.options(tempdir="/no/such/dir")
     finally:
-        pt.options(tempdir=old["tempdir"], todisk=False)
-    assert pt.rast(ELEV).aggregate(2).sources == [""]
+        spat.options(tempdir=old["tempdir"], todisk=False)
+    assert spat.rast(ELEV).aggregate(2).sources == [""]
 
 
 def test_libraries():
-    v = pt.lib_version()
-    assert set(v) == {"gdal", "proj", "geos"} and pt.lib_version("gdal") == v["gdal"]
-    d = pt.gdal_drivers()
+    v = spat.lib_version()
+    assert set(v) == {"gdal", "proj", "geos"} and spat.lib_version("gdal") == v["gdal"]
+    d = spat.gdal_drivers()
     assert d.loc[d["name"] == "GTiff", "raster"].item()
-    pt.set_gdal_config("TAPPA_TEST", "x")
-    assert pt.get_gdal_config("TAPPA_TEST") == "x"
-    pt.set_gdal_config("TAPPA_TEST=")
-    assert pt.get_gdal_config("TAPPA_TEST") == ""
-    size = pt.gdal_cache()
-    assert pt.gdal_cache(64) == 64
-    pt.gdal_cache(size)
-    pt.clear_vsi_cache()
-    assert pt.free_ram() > 0 and isinstance(pt.proj_paths(), list)
-    assert pt.proj_network() in (True, False)
-    assert pt.same_crs("EPSG:4326", pt.vect(LUX)) and not pt.same_crs("EPSG:4326", "EPSG:32632")
-    assert any("elev.tif" in i for i in pt.describe(ELEV))
+    spat.set_gdal_config("SPAT_TEST", "x")
+    assert spat.get_gdal_config("SPAT_TEST") == "x"
+    spat.set_gdal_config("SPAT_TEST=")
+    assert spat.get_gdal_config("SPAT_TEST") == ""
+    size = spat.gdal_cache()
+    assert spat.gdal_cache(64) == 64
+    spat.gdal_cache(size)
+    spat.clear_vsi_cache()
+    assert spat.free_ram() > 0 and isinstance(spat.proj_paths(), list)
+    assert spat.proj_network() in (True, False)
+    assert spat.same_crs("EPSG:4326", spat.vect(LUX)) and not spat.same_crs("EPSG:4326", "EPSG:32632")
+    assert any("elev.tif" in i for i in spat.describe(ELEV))
     with pytest.raises(RuntimeError):
-        pt.describe("no_such_file.tif")
-    assert pt.vector_layers(LUX) == ["lux"]
+        spat.describe("no_such_file.tif")
+    assert spat.vector_layers(LUX) == ["lux"]
 
 
 # --- maps --------------------------------------------------------------------
 
 def test_map_elements():
     plt = pytest.importorskip("matplotlib.pyplot")
-    r = pt.rast(ELEV)
+    r = spat.rast(ELEV)
     ax = r.plot()
     lim = ax.get_xlim(), ax.get_ylim()
-    pt.sbar(ax=ax)
-    pt.sbar(20, "bottom", type="bar", divs=4, below="km", ax=ax)
-    pt.north(ax=ax)
-    pt.halo(6.1, 49.8, "text", ax=ax)
+    spat.sbar(ax=ax)
+    spat.sbar(20, "bottom", type="bar", divs=4, below="km", ax=ax)
+    spat.north(ax=ax)
+    spat.halo(6.1, 49.8, "text", ax=ax)
     assert (ax.get_xlim(), ax.get_ylim()) == lim
     with pytest.raises(ValueError):
-        pt.sbar(xy="nowhere", ax=ax)
+        spat.sbar(xy="nowhere", ax=ax)
     plt.close("all")
 
 
 def test_colors_of_vector_data():
     plt = pytest.importorskip("matplotlib.pyplot")
     from matplotlib.colors import to_hex
-    v = pt.vect(LUX)
+    v = spat.vect(LUX)
     ax = v.plot("NAME_1")
     assert len({to_hex(p.get_facecolor()) for p in ax.patches}) == 3
     with pytest.raises(ValueError):

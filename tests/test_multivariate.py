@@ -5,7 +5,7 @@ Covers k_means (skipped if not available) and layerCor.
 """
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 from path_utils import skip_if_missing_inst_ex
 
@@ -17,7 +17,7 @@ def find_logo():
 def test_layercor_string_vs_callable():
     """layerCor(x, 'cor') and layerCor(x, cor) should give equivalent results."""
     f = find_logo()
-    x = pt.rast(f)
+    x = spat.rast(f)
 
     import numpy as np
     a = x.layer_cor("cor")

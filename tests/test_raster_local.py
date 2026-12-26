@@ -4,16 +4,16 @@ Tests ported from inst/tinytest/test_raster-local.R
 Value checks for local / cell-based raster functions.
 All R tests are now covered; the six functions that were previously
 missing (roll, thresh, extractRange, selectHighest, divide, approximate)
-have been implemented in tappa.generics and are tested here.
+have been implemented in spat.generics and are tested here.
 """
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-pytest.importorskip("tappa._terra")
+pytest.importorskip("spat._terra")
 
-import tappa as pt
+import spat
 
 
 # ---------------------------------------------------------------------------
@@ -28,7 +28,7 @@ def _vals(r) -> np.ndarray:
 
 def _stack(*rasters):
     """Combine SpatRasters into a multi-layer raster (like R c(r1, r2, ...))."""
-    return pt.rast(list(rasters))
+    return spat.rast(list(rasters))
 
 
 def _make_r():
@@ -37,7 +37,7 @@ def _make_r():
         r <- rast(nrows=9, ncols=9, xmin=0, xmax=1, ymin=0, ymax=1)
         values(r) <- 1:ncell(r)
     """
-    r = pt.rast(nrows=9, ncols=9, xmin=0, xmax=1, ymin=0, ymax=1)
+    r = spat.rast(nrows=9, ncols=9, xmin=0, xmax=1, ymin=0, ymax=1)
     r = r.set_values(list(range(1, 82)))
     return r
 
@@ -103,7 +103,7 @@ def test_roll_constant_mean():
     roll on constant 5-layer stack: rolling mean (n=3) equals constant 1.
     Mirrors R: roll(stk, 3, 'mean', circular=TRUE).
     """
-    r1 = pt.rast(nrows=3, ncols=3, xmin=0, xmax=1, ymin=0, ymax=1)
+    r1 = spat.rast(nrows=3, ncols=3, xmin=0, xmax=1, ymin=0, ymax=1)
     r1 = r1.set_values([1.0] * 9)
     stk = _stack(r1, r1, r1, r1, r1)
     rl = stk.roll(n=3, fun="mean", circular=True)
@@ -158,9 +158,9 @@ def test_scale_linear_unit_range():
 def test_focal_mat_circle_7x7():
     """
     focalMat(r, d=3*res, type='circle') → 7×7 for res=1/9 and d=3*(1/9).
-    In tappa focalMat takes radius in cells: radius = d/res = 3.
+    In spat focalMat takes radius in cells: radius = d/res = 3.
     """
-    fm = pt.focal_mat("circle", r=3)
+    fm = spat.focal_mat("circle", r=3)
     assert fm.shape == (7, 7), f"Expected (7,7), got {fm.shape}"
     assert np.nansum(fm) > 0
 
@@ -214,7 +214,7 @@ def test_classify_2col_lookup():
     """
     np.random.seed(1)
     raw = np.random.choice(np.arange(1, 6), size=100, replace=True).astype(float)
-    rcin = pt.rast(nrows=10, ncols=10, xmin=0, xmax=1, ymin=0, ymax=1)
+    rcin = spat.rast(nrows=10, ncols=10, xmin=0, xmax=1, ymin=0, ymax=1)
     rcin = rcin.set_values(raw.tolist())
     rcl = [[1.0, 11.0], [2.0, 12.0], [3.0, 13.0]]
     rco = rcin.classify(rcl)
@@ -270,7 +270,7 @@ def test_approximate_fills_na():
     by linear interpolation from the neighbouring layer.
     Mirrors R: ra[5] <- NA; ap <- approximate(c(ra, rb)); !is.na(values(ap)[5,1]).
     """
-    ra = pt.rast(ncols=3, nrows=3, xmin=0, xmax=1, ymin=0, ymax=1)
+    ra = spat.rast(ncols=3, nrows=3, xmin=0, xmax=1, ymin=0, ymax=1)
     ra = ra.set_values(list(range(1, 10)))
     rb = ra * 1.1
     # Set cell 4 (0-based) = cell 5 in R (1-based) to NA

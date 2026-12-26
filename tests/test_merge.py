@@ -6,9 +6,9 @@ Covers merge and mosaic (including fun="blend").
 import numpy as np
 import pytest
 
-pytest.importorskip("tappa._terra")
+pytest.importorskip("spat._terra")
 
-import tappa as pt
+import spat
 
 
 # ---------------------------------------------------------------------------
@@ -17,9 +17,9 @@ import tappa as pt
 
 def _make_two_layer(xmin, xmax, val):
     """Create a 2-layer raster covering the given x range."""
-    r = pt.rast(nrows=180, ncols=360, xmin=xmin, xmax=xmax, ymin=-90, ymax=90)
+    r = spat.rast(nrows=180, ncols=360, xmin=xmin, xmax=xmax, ymin=-90, ymax=90)
     r = r.set_values(float(val))
-    return pt.rast([r, r])
+    return spat.rast([r, r])
 
 
 def _vals(r) -> np.ndarray:
@@ -58,11 +58,11 @@ class TestMosaic:
 
     def _make_xyz(self):
         """Three overlapping rasters with constant values 1, 2, 3."""
-        x = pt.rast(xmin=-110, xmax=-60, ymin=40, ymax=70, ncols=50, nrows=30)
+        x = spat.rast(xmin=-110, xmax=-60, ymin=40, ymax=70, ncols=50, nrows=30)
         x = x.set_values(1.0)
-        y = pt.rast(xmin=-95, xmax=-45, ymin=30, ymax=60, ncols=50, nrows=30)
+        y = spat.rast(xmin=-95, xmax=-45, ymin=30, ymax=60, ncols=50, nrows=30)
         y = y.set_values(2.0)
-        z = pt.rast(xmin=-80, xmax=-30, ymin=20, ymax=50, ncols=50, nrows=30)
+        z = spat.rast(xmin=-80, xmax=-30, ymin=20, ymax=50, ncols=50, nrows=30)
         z = z.set_values(3.0)
         return x, y, z
 
@@ -92,9 +92,9 @@ class TestMosaic:
 
     def test_mosaic_sum(self):
         """In overlapping area of two val=1 rasters, sum should be 2."""
-        r1 = pt.rast(xmin=0, xmax=10, ymin=0, ymax=10, ncols=10, nrows=10)
+        r1 = spat.rast(xmin=0, xmax=10, ymin=0, ymax=10, ncols=10, nrows=10)
         r1 = r1.set_values(1.0)
-        r2 = pt.rast(xmin=5, xmax=15, ymin=0, ymax=10, ncols=10, nrows=10)
+        r2 = spat.rast(xmin=5, xmax=15, ymin=0, ymax=10, ncols=10, nrows=10)
         r2 = r2.set_values(1.0)
         m = r1.mosaic(r2, fun="sum")
         mat = _vals_2d(m)
@@ -105,9 +105,9 @@ class TestMosaic:
 
     def test_mosaic_min_max(self):
         """min/max mosaic of rasters with values 1 and 3."""
-        r1 = pt.rast(xmin=0, xmax=10, ymin=0, ymax=10, ncols=10, nrows=10)
+        r1 = spat.rast(xmin=0, xmax=10, ymin=0, ymax=10, ncols=10, nrows=10)
         r1 = r1.set_values(1.0)
-        r2 = pt.rast(xmin=5, xmax=15, ymin=0, ymax=10, ncols=10, nrows=10)
+        r2 = spat.rast(xmin=5, xmax=15, ymin=0, ymax=10, ncols=10, nrows=10)
         r2 = r2.set_values(3.0)
 
         lo = r1.mosaic(r2, fun="min")
@@ -128,11 +128,11 @@ class TestBlend:
 
     def _make_xyz(self):
         """Same three overlapping rasters as mosaic test."""
-        x = pt.rast(xmin=-110, xmax=-60, ymin=40, ymax=70, ncols=50, nrows=30)
+        x = spat.rast(xmin=-110, xmax=-60, ymin=40, ymax=70, ncols=50, nrows=30)
         x = x.set_values(1.0)
-        y = pt.rast(xmin=-95, xmax=-45, ymin=30, ymax=60, ncols=50, nrows=30)
+        y = spat.rast(xmin=-95, xmax=-45, ymin=30, ymax=60, ncols=50, nrows=30)
         y = y.set_values(2.0)
-        z = pt.rast(xmin=-80, xmax=-30, ymin=20, ymax=50, ncols=50, nrows=30)
+        z = spat.rast(xmin=-80, xmax=-30, ymin=20, ymax=50, ncols=50, nrows=30)
         z = z.set_values(3.0)
         return x, y, z
 
@@ -161,9 +161,9 @@ class TestBlend:
 
     def test_blend_smooth_transition(self):
         """Values in the overlap zone are strictly between the two inputs."""
-        r1 = pt.rast(xmin=0, xmax=10, ymin=0, ymax=10, ncols=20, nrows=20)
+        r1 = spat.rast(xmin=0, xmax=10, ymin=0, ymax=10, ncols=20, nrows=20)
         r1 = r1.set_values(0.0)
-        r2 = pt.rast(xmin=5, xmax=15, ymin=0, ymax=10, ncols=20, nrows=20)
+        r2 = spat.rast(xmin=5, xmax=15, ymin=0, ymax=10, ncols=20, nrows=20)
         r2 = r2.set_values(10.0)
 
         m = r1.mosaic(r2, fun="blend")
@@ -184,11 +184,11 @@ class TestBlend:
 
     def test_blend_order_independent(self):
         """Blend result is the same regardless of input order."""
-        r1 = pt.rast(xmin=0, xmax=10, ymin=0, ymax=10, ncols=10, nrows=10)
+        r1 = spat.rast(xmin=0, xmax=10, ymin=0, ymax=10, ncols=10, nrows=10)
         r1 = r1.set_values(1.0)
-        r2 = pt.rast(xmin=5, xmax=15, ymin=0, ymax=10, ncols=10, nrows=10)
+        r2 = spat.rast(xmin=5, xmax=15, ymin=0, ymax=10, ncols=10, nrows=10)
         r2 = r2.set_values(2.0)
-        r3 = pt.rast(xmin=10, xmax=20, ymin=0, ymax=10, ncols=10, nrows=10)
+        r3 = spat.rast(xmin=10, xmax=20, ymin=0, ymax=10, ncols=10, nrows=10)
         r3 = r3.set_values(3.0)
 
         m_abc = r1.mosaic(r2, r3, fun="blend")
@@ -204,9 +204,9 @@ class TestBlend:
 
     def test_blend_non_overlapping_equals_merge(self):
         """When rasters don't overlap, blend produces the same result as merge."""
-        r1 = pt.rast(xmin=0, xmax=5, ymin=0, ymax=10, ncols=5, nrows=10)
+        r1 = spat.rast(xmin=0, xmax=5, ymin=0, ymax=10, ncols=5, nrows=10)
         r1 = r1.set_values(1.0)
-        r2 = pt.rast(xmin=5, xmax=10, ymin=0, ymax=10, ncols=5, nrows=10)
+        r2 = spat.rast(xmin=5, xmax=10, ymin=0, ymax=10, ncols=5, nrows=10)
         r2 = r2.set_values(2.0)
 
         b = r1.mosaic(r2, fun="blend")
@@ -215,7 +215,7 @@ class TestBlend:
 
     def test_blend_single_raster(self):
         """Blend of a single raster returns it unchanged."""
-        r = pt.rast(xmin=0, xmax=10, ymin=0, ymax=10, ncols=10, nrows=10)
+        r = spat.rast(xmin=0, xmax=10, ymin=0, ymax=10, ncols=10, nrows=10)
         r = r.set_values(42.0)
         b = r.mosaic(fun="blend")
         np.testing.assert_array_almost_equal(_vals(b), _vals(r))

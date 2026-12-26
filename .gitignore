@@ -1,6 +1,6 @@
 *env/
 build/
-_tappa_cpp_src/
+_spat_cpp_src/
 __pycache__/
 *.py[cod]
 .pytest_cache/

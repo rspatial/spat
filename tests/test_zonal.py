@@ -7,7 +7,7 @@ Note: the Python zonal() currently only supports built-in function names
 import math
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 try:
     import pandas as pd
@@ -18,9 +18,9 @@ except ImportError:
 
 def make_vz():
     """2×2 rasters: v has a NA, z has zones 1 and 2."""
-    v = pt.rast(nrows=2, ncols=2)
+    v = spat.rast(nrows=2, ncols=2)
     v = v.set_values([1.0, 2.0, 3.0, float("nan")])
-    z = pt.rast(nrows=2, ncols=2)
+    z = spat.rast(nrows=2, ncols=2)
     z = z.set_values([1.0, 1.0, 2.0, 2.0])
     return v, z
 

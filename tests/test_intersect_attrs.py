@@ -1,11 +1,11 @@
 """Tests for attribute handling in vector intersect (terra parity)."""
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 
 def test_intersect_keeps_duplicate_column_names():
-    pts = pt.vect(
+    pts = spat.vect(
         np.array([[0.0, 0.0], [1.0, 1.0]]),
         crs="+proj=longlat +datum=WGS84",
     )
@@ -13,7 +13,7 @@ def test_intersect_keeps_duplicate_column_names():
     df["COUNTRY"] = ["LEFT", "LEFT"]
     pts = pts.set_values(df)
 
-    pol = pt.vect(
+    pol = spat.vect(
         "POLYGON((-1 -1, 2 -1, 2 2, -1 2, -1 -1))",
         crs="+proj=longlat +datum=WGS84",
     )
@@ -35,7 +35,7 @@ def test_intersect_keeps_duplicate_column_names():
 
 
 def test_rasterize_count_with_string_field():
-    pts = pt.vect(
+    pts = spat.vect(
         np.array([[0.5, 0.5], [0.5, 0.5], [0.5, 0.5]]),
         crs="+proj=longlat +datum=WGS84",
     )
@@ -43,7 +43,7 @@ def test_rasterize_count_with_string_field():
     df["SPECIES"] = ["sp_a", "sp_b", None]
     pts = pts.set_values(df)
 
-    template = pt.rast(xmin=0, xmax=1, ymin=0, ymax=1, ncols=1, nrows=1,
+    template = spat.rast(xmin=0, xmax=1, ymin=0, ymax=1, ncols=1, nrows=1,
                     crs="+proj=longlat +datum=WGS84")
     out = pts.rasterize(template, field="SPECIES", fun="count")
     val = float(out.values(mat=False)[0])

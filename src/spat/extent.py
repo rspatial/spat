@@ -36,7 +36,7 @@ def _compare(oper: str):
 @public(_CppExtent)
 class SpatExtent(SpatObject):
     """
-    A bounding box: ``xmin, xmax, ymin, ymax``. Use :func:`tappa.ext` to create one.
+    A bounding box: ``xmin, xmax, ymin, ymax``. Use :func:`spat.ext` to create one.
 
     Operators: ``e + 1`` and ``e - 1`` expand and shrink the extent, ``e * 2`` and
     ``e / 2`` scale it from its center, and ``e % 1`` aligns it to a resolution.
@@ -93,8 +93,8 @@ class SpatExtent(SpatObject):
         -------
         SpatExtent
         """
-        import tappa as pt
-        return pt.vect(self, crs=from_).densify(10000).project(to).extent
+        import spat
+        return spat.vect(self, crs=from_).densify(10000).project(to).extent
 
     as_polygons = method(_coerce.as_polygons)
     as_lines = method(_coerce.as_lines)

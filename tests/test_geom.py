@@ -6,7 +6,7 @@ Covers: resolution, dimensions, extent, and cell-to-xy conversion.
 import math
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 
 def make_r3():
@@ -14,12 +14,12 @@ def make_r3():
     Three-layer 10×20 raster with values 200..1 in the first layer,
     and r/2 and r*2 as the second and third layers.
     """
-    r = pt.rast(nrows=10, ncols=20, xmin=-10, xmax=10, ymin=-5, ymax=6)
+    r = spat.rast(nrows=10, ncols=20, xmin=-10, xmax=10, ymin=-5, ymax=6)
     r = r.set_values(list(range(200, 0, -1)))
     r2 = r * 2
     r_half = r / 2      # Python operator via arith.py
     # Note: r2 is r*2, r_half is r/2 — but we need r, r/2, r*2 as layers
-    return pt.rast([r, r_half, r2])
+    return spat.rast([r, r_half, r2])
 
 
 def test_resolution():

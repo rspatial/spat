@@ -6,9 +6,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-pytest.importorskip("tappa._terra")
+pytest.importorskip("spat._terra")
 
-import tappa as pt
+import spat
 
 from path_utils import skip_if_missing_inst_ex
 
@@ -19,12 +19,12 @@ def _ext_vec(obj):
 
 @pytest.fixture
 def lux():
-    return pt.vect(skip_if_missing_inst_ex("lux.shp"))
+    return spat.vect(skip_if_missing_inst_ex("lux.shp"))
 
 
 @pytest.fixture
 def elev():
-    return pt.rast(skip_if_missing_inst_ex("elev.tif"))
+    return spat.rast(skip_if_missing_inst_ex("elev.tif"))
 
 
 def test_buffer_vector(lux):
@@ -53,7 +53,7 @@ def test_project_raster(elev):
 
 
 def test_crop_vector(lux):
-    e = pt.ext(6.0, 6.5, 49.5, 50.0)
+    e = spat.ext(6.0, 6.5, 49.5, 50.0)
     c = lux.crop(e)
     assert c.nrow >= 0
     assert lux.crop(e).nrow == c.nrow
@@ -66,8 +66,8 @@ def test_mask_vector(lux, elev):
 
 
 def test_crop_raster_unchanged():
-    r = pt.rast(nrows=10, ncols=10, xmin=0, xmax=10, ymin=0, ymax=10)
-    e = pt.ext(0, 5, 0, 5)
+    r = spat.rast(nrows=10, ncols=10, xmin=0, xmax=10, ymin=0, ymax=10)
+    e = spat.ext(0, 5, 0, 5)
     np.testing.assert_array_almost_equal(_ext_vec(r.crop(e)), [0, 5, 0, 5])
 
 
@@ -83,7 +83,7 @@ def test_values_vector(lux):
 
 
 def test_intersect_vector(lux):
-    e = pt.ext(6.0, 6.5, 49.5, 50.0)
+    e = spat.ext(6.0, 6.5, 49.5, 50.0)
     i = lux.intersect(e)
     assert i.nrow <= lux.nrow
 

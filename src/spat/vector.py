@@ -57,7 +57,7 @@ def _set_crs(x, value):
 class SpatVector(SpatObject):
     """
     Vector data: points, lines or polygons with attributes. Use
-    :func:`tappa.vect` to create a SpatVector or to read a file.
+    :func:`spat.vect` to create a SpatVector or to read a file.
 
     * ``v["name"]`` returns the values of an attribute (a numpy array);
       ``v["name"] = values`` adds or replaces it.

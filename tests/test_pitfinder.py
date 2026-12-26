@@ -2,7 +2,7 @@
 Tests ported from inst/tinytest/test_pitfinder.R
 """
 import numpy as np
-import tappa as pt
+import spat
 
 
 def test_pitfinder():
@@ -20,7 +20,7 @@ def test_pitfinder():
 
     # R: rast(matrix) → extent c(0, ncol, 0, nrow)
     nrow, ncol = elev.shape
-    r_elev = pt.rast(nrows=nrow, ncols=ncol, extent=pt.ext(0, ncol, 0, nrow))
+    r_elev = spat.rast(nrows=nrow, ncols=ncol, extent=spat.ext(0, ncol, 0, nrow))
     r_elev = r_elev.set_values(elev.astype(float).ravel(order="C"))
 
     flowdir = r_elev.terrain("flowdir")

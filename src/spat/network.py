@@ -27,7 +27,7 @@ def _set_weights(x, value):
 class SpatNetwork(SpatObject):
     """
     A network of nodes that are connected by edges (lines), such as roads or
-    rivers. Use :func:`tappa.netw` to create one.
+    rivers. Use :func:`spat.netw` to create one.
 
     Nodes and edges are numbered from 0.
     """
@@ -112,7 +112,7 @@ class SpatNetwork(SpatObject):
             The size of the nodes.
         ax : matplotlib Axes, optional
         **kwargs
-            Additional arguments for :meth:`tappa.SpatVector.plot`
+            Additional arguments for :meth:`spat.SpatVector.plot`
 
         Returns
         -------

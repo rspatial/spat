@@ -1,13 +1,13 @@
-# From R terra to tappa
+# From R terra to spat
 
-If you know R `terra`, you know most of tappa. The names, arguments and default
+If you know R `terra`, you know most of spat. The names, arguments and default
 values are the same, with a few systematic differences.
 
 ## Rules
 
 - **Methods, not functions.** `crop(r, e)` becomes `r.crop(e)`. Only functions
   that create an object (`rast`, `vect`, `ext`, `sds`, `sprc`, `svc`, `netw`) and
-  functions that do not have an object to work on are in the `tappa` module.
+  functions that do not have an object to work on are in the `spat` module.
 - **snake_case.** Dots and capitals become underscores: `spatSample` is
   `spat_sample`, `as.polygons` is `as_polygons`, and the argument `na.rm` is
   `na_rm`. Class names (`SpatRaster`) are the same as in R.
@@ -29,7 +29,7 @@ on. Assigning to a property changes the object itself.
 | `crs(r) <- "EPSG:4326"` | `r.crs = "EPSG:4326"` | changes `r` |
 | `v$name <- 1:10` | `v["name"] = range(10)` | changes `v` |
 
-In R, `set.names` and similar methods change the object in place. In tappa
+In R, `set.names` and similar methods change the object in place. In spat
 `set_names` does not.
 
 These properties can be assigned to:
@@ -55,7 +55,7 @@ Use parentheses with `&` and `|`: `(r > 1) & (r < 5)`.
 
 ## Names that are different
 
-`pt` is the module (`import tappa as pt`), `r` is a `SpatRaster`, `v` a
+`spat` is the module (`import spat`), `r` is a `SpatRaster`, `v` a
 `SpatVector`, `e` a `SpatExtent`, `n` a `SpatNetwork`, and `s` a collection:
 `SpatRasterDataset`, `SpatRasterCollection`, or `SpatVectorCollection`.
 
@@ -84,7 +84,7 @@ Use parentheses with `&` and `|`: `(r > 1) & (r < 5)`.
 | `cellFromRowColCombine` | `r.cell_from_row_col_combine()` |
 | `cellFromXY` | `r.cell_from_xy()` |
 | `cellSize` | `r.cell_size()` |
-| `clearVSIcache` | `pt.clear_vsi_cache()` |
+| `clearVSIcache` | `spat.clear_vsi_cache()` |
 | `colFromCell` | `r.col_from_cell()` |
 | `colFromX` | `r.col_from_x()` |
 | `colMeans` | `r.col_means()` |
@@ -101,7 +101,7 @@ Use parentheses with `&` and `|`: `(r > 1) & (r < 5)`.
 | `depth` | `r.depth` |
 | `depthName` | `r.depth_name` |
 | `depthUnit` | `r.depth_unit` |
-| `describe` | `pt.describe()`, `r.describe()` |
+| `describe` | `spat.describe()`, `r.describe()` |
 | `distValues` | `r.dist_values()` |
 | `droplevels` | `r.drop_levels()` |
 | `emptyGeoms` | `v.empty_geoms()` |
@@ -114,21 +114,21 @@ Use parentheses with `&` and `|`: `(r > 1) & (r < 5)`.
 | `flowAccumulation` | `r.flow_accumulation()` |
 | `flowDir` | `r.flow_dir()` |
 | `focal3D` | `r.focal3d()` |
-| `focalMat` | `pt.focal_mat()` |
+| `focalMat` | `spat.focal_mat()` |
 | `focalPairs` | `r.focal_pairs()` |
 | `focalReg` | `r.focal_reg()` |
 | `focalValues` | `r.focal_values()` |
 | `forceCCW` | `v.force_ccw()` |
-| `free_RAM` | `pt.free_ram()` |
-| `gdalCache` | `pt.gdal_cache()` |
+| `free_RAM` | `spat.free_ram()` |
+| `gdalCache` | `spat.gdal_cache()` |
 | `geomtype` | `v.geomtype` |
-| `getGDALconfig` | `pt.get_gdal_config()` |
+| `getGDALconfig` | `spat.get_gdal_config()` |
 | `getTileExtents` | `r.get_tile_extents()` |
 | `global` | `r.global_()` |
-| `graticule` | `pt.graticule()` |
+| `graticule` | `spat.graticule()` |
 | `gridDist` | `r.grid_dist()` |
 | `gridDistance` | `r.grid_dist()` |
-| `halo` | `pt.halo()` |
+| `halo` | `spat.halo()` |
 | `has.colors` | `r.has_colors` |
 | `has.geoloc` | `r.has_geoloc` |
 | `has.RGB` | `r.has_rgb` |
@@ -155,7 +155,7 @@ Use parentheses with `&` and `|`: `(r > 1) & (r < 5)`.
 | `isFALSE` | `r.is_false()` |
 | `isTRUE` | `r.is_true()` |
 | `layerCor` | `r.layer_cor()` |
-| `libVersion` | `pt.lib_version()` |
+| `libVersion` | `spat.lib_version()` |
 | `linearUnits` | `r.linear_units`, `v.linear_units` |
 | `longnames` | `r.longnames`, `s.longnames` |
 | `makeNodes` | `v.make_nodes()` |
@@ -172,22 +172,22 @@ Use parentheses with `&` and `|`: `(r > 1) & (r < 5)`.
 | `net_nedges` | `n.net_nedges` |
 | `net_nnodes` | `n.net_nnodes` |
 | `net_weights` | `n.net_weights` |
-| `netw` | `pt.netw()` |
+| `netw` | `spat.netw()` |
 | `NIDP` | `r.nidp()` |
 | `nlyr` | `r.nlyr`, `s.nlyr` |
 | `noNA` | `r.no_na()` |
 | `normalize.longitude` | `v.normalize_longitude()` |
-| `north` | `pt.north()` |
+| `north` | `spat.north()` |
 | `not.na` | `r.not_na()` |
 | `nrow` | `r.nrow`, `v.nrow`, `s.nrow` |
 | `nsrc` | `r.nsrc` |
 | `origin` | `r.origin` |
 | `plotRGB` | `r.plot_rgb()` |
-| `proj_pipelines` | `pt.proj_pipelines()` |
-| `projNetwork` | `pt.proj_network()` |
-| `projPaths` | `pt.proj_paths()` |
+| `proj_pipelines` | `spat.proj_pipelines()` |
+| `projNetwork` | `spat.proj_network()` |
+| `projPaths` | `spat.proj_paths()` |
 | `rangeFill` | `r.range_fill()` |
-| `rast` | `pt.rast()` |
+| `rast` | `spat.rast()` |
 | `rasterizeGeom` | `v.rasterize_geom()` |
 | `rasterizeWin` | `v.rasterize_win()` |
 | `readValues` | `r.read_values()`, `s.read_values()` |
@@ -200,10 +200,10 @@ Use parentheses with `&` and `|`: `(r > 1) & (r < 5)`.
 | `rowFromY` | `r.row_from_y()` |
 | `rowMeans` | `r.row_means()` |
 | `rowSums` | `r.row_sums()` |
-| `same.crs` | `pt.same_crs()` |
-| `sbar` | `pt.sbar()` |
+| `same.crs` | `spat.same_crs()` |
+| `sbar` | `spat.sbar()` |
 | `scoff` | `r.scoff` |
-| `sds` | `pt.sds()` |
+| `sds` | `spat.sds()` |
 | `selectHighest` | `r.select_highest()` |
 | `selectRange` | `r.select_range()` |
 | `selectSize` | `v.select_size()` |
@@ -213,7 +213,7 @@ Use parentheses with `&` and `|`: `(r > 1) & (r < 5)`.
 | `set.RGB` | `r.set_rgb()` |
 | `set.values` | `r.set_values()`, `v.set_values()` |
 | `set.window` | `r.set_window()` |
-| `setGDALconfig` | `pt.set_gdal_config()` |
+| `setGDALconfig` | `spat.set_gdal_config()` |
 | `setMinMax` | `r.set_minmax()` |
 | `setValues` | `r.set_values()`, `v.set_values()` |
 | `sharedPaths` | `v.shared_paths()` |
@@ -224,23 +224,23 @@ Use parentheses with `&` and `|`: `(r > 1) & (r < 5)`.
 | `snapTo` | `v.snap_to()` |
 | `sources` | `r.sources`, `v.sources`, `s.sources` |
 | `spatSample` | `r.spat_sample()`, `v.spat_sample()`, `e.spat_sample()` |
-| `sprc` | `pt.sprc()` |
+| `sprc` | `spat.sprc()` |
 | `surfArea` | `r.surf_area()` |
-| `svc` | `pt.svc()` |
+| `svc` | `spat.svc()` |
 | `t` | `r.trans()`, `v.trans()` |
-| `terraOptions` | `pt.options()` |
-| `tessellate` | `pt.tessellate()`, `r.tessellate()`, `v.tessellate()`, `e.tessellate()` |
+| `terraOptions` | `spat.options()` |
+| `tessellate` | `spat.tessellate()`, `r.tessellate()`, `v.tessellate()`, `e.tessellate()` |
 | `thinNodes` | `v.thin_nodes()` |
 | `time` | `r.time`, `s.time` |
 | `timeInfo` | `r.time_info`, `s.time_info` |
-| `tmpFiles` | `pt.tmp_files()` |
+| `tmpFiles` | `spat.tmp_files()` |
 | `toMemory` | `r.to_memory()`, `s.to_memory()` |
 | `units` | `r.units`, `s.units` |
 | `varnames` | `r.varnames`, `s.varnames` |
-| `vect` | `pt.vect()` |
-| `vector_layers` | `pt.vector_layers()` |
-| `vrt` | `pt.vrt()`, `s.vrt()` |
-| `vrt_tiles` | `pt.vrt_tiles()` |
+| `vect` | `spat.vect()` |
+| `vector_layers` | `spat.vector_layers()` |
+| `vrt` | `spat.vrt()`, `s.vrt()` |
+| `vrt_tiles` | `spat.vrt_tiles()` |
 | `weighted.mean` | `r.weighted_mean()` |
 | `where.max` | `r.where_max()` |
 | `where.min` | `r.where_min()` |
@@ -327,4 +327,4 @@ if it is a temporary file. Use `r.write()` and `v.write()` for long-term storage
 | `focalCpp` | - |
 | `head`, `tail` | `v[0:6].values()` |
 | `cbind` | `v["name"] = values`, `v.merge(d)` |
-| `ar_info` | `pt.describe()` |
+| `ar_info` | `spat.describe()` |

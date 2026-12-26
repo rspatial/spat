@@ -3,7 +3,7 @@ Tests ported from inst/tinytest/test_focal.R
 """
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 
 def _vals(r):
@@ -16,7 +16,7 @@ def test_focal_asymmetric_weight_matrix():
     # R: m[c(4,6)] <- c(1,-1)  (col-major: row=1,col=2 → idx3; row=3,col=2 → idx5)
     m[0, 1] = 1
     m[2, 1] = -1
-    r = pt.rast(nrows=3, ncols=3)
+    r = spat.rast(nrows=3, ncols=3)
     r.crs = "+proj=merc"
     r = r.set_values(list(range(1, 10)))
     f = r.focal(m, na_rm=True)
@@ -29,7 +29,7 @@ def test_focal_transposed_weight_matrix():
     m = np.zeros((3, 3))
     m[0, 1] = 1
     m[2, 1] = -1
-    r = pt.rast(nrows=3, ncols=3)
+    r = spat.rast(nrows=3, ncols=3)
     r.crs = "+proj=merc"
     r = r.set_values(list(range(1, 10)))
     f = r.focal(m.T, na_rm=True)
@@ -44,7 +44,7 @@ def test_focal_sum_3x3_ones_na_rm():
     ``inst/tinytest/test_focal.R`` (global lon/lat), not ``rr`` with ``xmin=0``.
     """
     m = np.ones((3, 3))
-    r = pt.rast(nrows=3, ncols=3)
+    r = spat.rast(nrows=3, ncols=3)
     r = r.set_values(list(range(1, 10)))
     f = r.focal(m, na_rm=True)
     expected = [21, 21, 21, 45, 45, 45, 39, 39, 39]
@@ -53,7 +53,7 @@ def test_focal_sum_3x3_ones_na_rm():
 
 def test_focal_sum_integer_window():
     """Integer window size 3 is equivalent to 3×3 ones kernel."""
-    r = pt.rast(nrows=3, ncols=3)
+    r = spat.rast(nrows=3, ncols=3)
     r = r.set_values(list(range(1, 10)))
     expected = [21, 21, 21, 45, 45, 45, 39, 39, 39]
     f = r.focal(3, na_rm=True)
@@ -63,7 +63,7 @@ def test_focal_sum_integer_window():
 def test_focal_no_na_fillvalue():
     """na_rm=False but fillvalue=0 gives same result as na_rm=True for interior."""
     m = np.ones((3, 3))
-    r = pt.rast(nrows=3, ncols=3)
+    r = spat.rast(nrows=3, ncols=3)
     r = r.set_values(list(range(1, 10)))
     f = r.focal(m, na_rm=False, fillvalue=0)
     expected = [21, 21, 21, 45, 45, 45, 39, 39, 39]
@@ -78,7 +78,7 @@ def test_focal_no_na_edges_become_nan():
     so edge cells are not NA.
     """
     m = np.ones((3, 3))
-    r = pt.rast(nrows=3, ncols=3)
+    r = spat.rast(nrows=3, ncols=3)
     r.crs = "+proj=merc"
     r = r.set_values(list(range(1, 10)))
     f = r.focal(m, na_rm=False)
@@ -91,7 +91,7 @@ def test_focal_no_na_edges_become_nan():
 
 def test_focal_integer_window_no_na_edges():
     m = np.ones((3, 3))
-    r = pt.rast(nrows=3, ncols=3)
+    r = spat.rast(nrows=3, ncols=3)
     r.crs = "+proj=merc"
     r = r.set_values(list(range(1, 10)))
     # focal(r, 3, na_rm=FALSE) should match focal(r, m, na_rm=FALSE)

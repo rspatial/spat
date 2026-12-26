@@ -1,12 +1,12 @@
 """
 Tests for the SpatVector overlay helpers (points / lines / polys) and for
-the multi-SpatRaster form of pt.rast().
+the multi-SpatRaster form of spat.rast().
 """
 from __future__ import annotations
 
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 import matplotlib
 
@@ -15,15 +15,15 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
-# Stacking SpatRasters via pt.rast([r1, r2, r3])
+# Stacking SpatRasters via spat.rast([r1, r2, r3])
 # ---------------------------------------------------------------------------
 
 def test_rast_stack_from_spatraster_list():
-    r1 = pt.rast(nrows=4, ncols=5).set_values(np.arange(1, 21, dtype=float))
-    r2 = pt.rast(nrows=4, ncols=5).set_values(np.arange(21, 41, dtype=float))
-    r3 = pt.rast(nrows=4, ncols=5).set_values(np.arange(41, 61, dtype=float))
+    r1 = spat.rast(nrows=4, ncols=5).set_values(np.arange(1, 21, dtype=float))
+    r2 = spat.rast(nrows=4, ncols=5).set_values(np.arange(21, 41, dtype=float))
+    r3 = spat.rast(nrows=4, ncols=5).set_values(np.arange(41, 61, dtype=float))
 
-    s = pt.rast([r1, r2, r3])
+    s = spat.rast([r1, r2, r3])
     assert s.nlyr == 3
     assert s.nrow == r1.nrow
     assert s.ncol == r1.ncol
@@ -35,8 +35,8 @@ def test_rast_stack_from_spatraster_list():
 
 
 def test_rast_stack_single_element_returns_deep_copy():
-    r = pt.rast(nrows=2, ncols=2).set_values(np.array([1.0, 2.0, 3.0, 4.0]))
-    s = pt.rast([r])
+    r = spat.rast(nrows=2, ncols=2).set_values(np.array([1.0, 2.0, 3.0, 4.0]))
+    s = spat.rast([r])
     assert s.nlyr == 1
     np.testing.assert_array_equal(
         s.values().ravel(), r.values().ravel()
@@ -49,15 +49,15 @@ def test_rast_stack_single_element_returns_deep_copy():
 
 def _make_points():
     xy = np.array([[0.0, 0.0], [1.0, 1.0], [2.0, 0.5]])
-    return pt.vect(xy, crs="OGC:CRS84")
+    return spat.vect(xy, crs="OGC:CRS84")
 
 
 def _make_polygon():
-    return pt.vect("POLYGON ((0 0, 4 0, 4 3, 0 3, 0 0))", crs="OGC:CRS84")
+    return spat.vect("POLYGON ((0 0, 4 0, 4 3, 0 3, 0 0))", crs="OGC:CRS84")
 
 
 def _make_line():
-    return pt.vect("LINESTRING (0 0, 1 1, 2 0.5)", crs="OGC:CRS84")
+    return spat.vect("LINESTRING (0 0, 1 1, 2 0.5)", crs="OGC:CRS84")
 
 
 def test_points_draws_on_existing_axes():
@@ -112,8 +112,8 @@ def test_polys_rejects_non_polygon():
 
 
 def test_overlays_compose_on_a_raster_axes():
-    """`pt.plot(r)` -> `pt.points(...)` should land on the same Axes."""
-    r = pt.rast(nrows=4, ncols=4, xmin=0, xmax=4, ymin=0, ymax=4).set_values(np.arange(1, 17, dtype=float))
+    """`spat.plot(r)` -> `spat.points(...)` should land on the same Axes."""
+    r = spat.rast(nrows=4, ncols=4, xmin=0, xmax=4, ymin=0, ymax=4).set_values(np.arange(1, 17, dtype=float))
     ax = r.plot(figsize=(3, 3))
     pts = _make_points()
     pts.points(ax=ax, col="red", cex=2)

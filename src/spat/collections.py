@@ -57,7 +57,7 @@ def _set_names(x, value):
 class SpatRasterDataset(_Collection):
     """
     A collection of SpatRasters (sub-datasets) with the same geometry, like the
-    variables in a NetCDF file. Use :func:`tappa.sds` to create one.
+    variables in a NetCDF file. Use :func:`spat.sds` to create one.
 
     ``s[0]`` and ``s["name"]`` return a SpatRaster; ``s[0:2]`` a SpatRasterDataset.
     """
@@ -120,7 +120,7 @@ class SpatRasterDataset(_Collection):
 class SpatRasterCollection(_Collection):
     """
     A collection of SpatRasters that can have a different extent, resolution and
-    coordinate reference system. Use :func:`tappa.sprc` to create one.
+    coordinate reference system. Use :func:`spat.sprc` to create one.
 
     ``s[0]`` and ``s["name"]`` return a SpatRaster; ``s[0:2]`` a SpatRasterCollection.
     """
@@ -156,10 +156,10 @@ class SpatRasterCollection(_Collection):
 @public(_CppVectorCollection)
 class SpatVectorCollection(SpatObject):
     """
-    A collection of SpatVectors. Use :func:`tappa.svc` to create one.
+    A collection of SpatVectors. Use :func:`spat.svc` to create one.
 
     ``s[0]`` and ``s["name"]`` return a SpatVector; ``s[0:2]`` a SpatVectorCollection.
-    Use ``pt.vect(s)`` to combine the geometries in a single SpatVector.
+    Use ``spat.vect(s)`` to combine the geometries in a single SpatVector.
     """
 
     __slots__ = ()
@@ -182,9 +182,9 @@ class SpatVectorCollection(SpatObject):
     @property
     def extent(self) -> Any:
         """The extent that includes all geometries (SpatExtent)."""
-        import tappa as pt
+        import spat
         e = np.array([x.extent.vector for x in self])
-        return pt.ext(e[:, 0].min(), e[:, 1].max(), e[:, 2].min(), e[:, 3].max())
+        return spat.ext(e[:, 0].min(), e[:, 1].max(), e[:, 2].min(), e[:, 3].max())
 
     @property
     def crs(self) -> str:
@@ -241,7 +241,7 @@ class SpatVectorCollection(SpatObject):
     def project(self, y: Any, **kwargs: Any) -> "SpatVectorCollection":
         """
         Change the coordinate reference system of each SpatVector. See
-        :meth:`tappa.SpatVector.project`.
+        :meth:`spat.SpatVector.project`.
 
         Returns
         -------
@@ -263,7 +263,7 @@ class SpatVectorCollection(SpatObject):
         main : str
             The title.
         **kwargs
-            Additional arguments for :meth:`tappa.SpatVector.plot`
+            Additional arguments for :meth:`spat.SpatVector.plot`
 
         Returns
         -------
@@ -299,16 +299,16 @@ def svc(x: Any = None, *args: Any, layer: str = "", query: str = "", dialect: st
     *args : SpatVector
         More SpatVectors
     layer, query, dialect, extent, filter
-        To read a part of a file; see :func:`tappa.vect`.
+        To read a part of a file; see :func:`spat.vect`.
 
     Returns
     -------
     SpatVectorCollection
     """
-    import tappa as pt
+    import spat
     if isinstance(x, str):
         from ._core.vect import _normalize_path
-        e = [] if extent is None else list(pt.ext(extent))
+        e = [] if extent is None else list(spat.ext(extent))
         f = _CppVector() if filter is None else filter._ptr
         ptr = _CppVectorCollection(_normalize_path(x), layer, query, dialect, e, f)
         return wrap(messages(ptr, "svc"))
@@ -332,7 +332,7 @@ def svc(x: Any = None, *args: Any, layer: str = "", query: str = "", dialect: st
 @public(_CppVectorProxy)
 class SpatVectorProxy(SpatObject):
     """
-    A file with vector data that has not been read. Use ``pt.vect(filename,
+    A file with vector data that has not been read. Use ``spat.vect(filename,
     proxy=True)`` to create one, and the method ``query`` to read a part of the
     file.
     """

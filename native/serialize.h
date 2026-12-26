@@ -9,8 +9,8 @@
 // field is added to a class in terra, add it here if it is needed to get the
 // same object back.
 
-#ifndef TAPPA_SERIALIZE_GUARD
-#define TAPPA_SERIALIZE_GUARD
+#ifndef SPAT_PY_SERIALIZE_GUARD
+#define SPAT_PY_SERIALIZE_GUARD
 
 #include <cstdint>
 #include <cstring>
@@ -306,7 +306,7 @@ template <class T> T load(const char *data, size_t n) {
 	uint32_t f = 0;
 	a.raw(&f, sizeof(f));
 	if (f != FORMAT) {
-		throw std::runtime_error("cannot restore the object: it was made with another version of tappa");
+		throw std::runtime_error("cannot restore the object: it was made with another version of spat");
 	}
 	T x;
 	io(a, x);

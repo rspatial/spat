@@ -4,7 +4,7 @@ Tests ported from inst/tinytest/test_patches.R
 import math
 import numpy as np
 import pytest
-import tappa as pt
+import spat
 
 
 def _vals(r):
@@ -12,7 +12,7 @@ def _vals(r):
 
 
 def test_patches_d8_zero_as_na():
-    r = pt.rast(nrows=2, ncols=2)
+    r = spat.rast(nrows=2, ncols=2)
     r = r.set_values([0.0, 1.0, 1.0, 0.0])
     p = r.patches(directions=8, zero_as_na=True)
     v = _vals(p)
@@ -22,7 +22,7 @@ def test_patches_d8_zero_as_na():
 
 
 def test_patches_d4_zero_as_na():
-    r = pt.rast(nrows=2, ncols=2)
+    r = spat.rast(nrows=2, ncols=2)
     r = r.set_values([0.0, 1.0, 1.0, 0.0])
     p = r.patches(directions=4, zero_as_na=True)
     v = _vals(p)
@@ -32,7 +32,7 @@ def test_patches_d4_zero_as_na():
 
 
 def test_patches_diagonal_d8():
-    r = pt.rast(nrows=2, ncols=2)
+    r = spat.rast(nrows=2, ncols=2)
     r = r.set_values([1.0, 0.0, 0.0, 1.0])
     p = r.patches(directions=8, zero_as_na=True)
     v = _vals(p)
@@ -42,7 +42,7 @@ def test_patches_diagonal_d8():
 
 
 def test_patches_diagonal_d4():
-    r = pt.rast(nrows=2, ncols=2)
+    r = spat.rast(nrows=2, ncols=2)
     r = r.set_values([1.0, 0.0, 0.0, 1.0])
     p = r.patches(directions=4, zero_as_na=True)
     v = _vals(p)
@@ -52,7 +52,7 @@ def test_patches_diagonal_d4():
 
 
 def test_patches_d4_zero_not_na():
-    r = pt.rast(nrows=2, ncols=2)
+    r = spat.rast(nrows=2, ncols=2)
     r = r.set_values([1.0, 0.0, 0.0, 1.0])
     p = r.patches(directions=4, zero_as_na=False)
     v = _vals(p)
@@ -64,7 +64,7 @@ def test_patches_d4_zero_not_na():
 
 def test_patches_larger_raster_d4():
     """R test_patches.R: 18×36 with four regions → unique patch IDs NaN, 1,2,3,4."""
-    r = pt.rast(nrows=18, ncols=36)
+    r = spat.rast(nrows=18, ncols=36)
     # R: r[1:2,5:8]<-11; r[7:8,1:6]<-12; r[5:6,22:36]<-13; r[15:16,18:29]<-14
     a = np.full((18, 36), np.nan)
     a[0:2, 4:8] = 11
@@ -91,7 +91,7 @@ def test_patches_3x4_values_d4():
     m = np.array([[1, 1, 2, 2],
                   [1, 2, 2, 1],
                   [3, 3, 1, 1]], dtype=float)
-    r = pt.rast(nrows=3, ncols=4, xmin=0, xmax=4, ymin=0, ymax=3)
+    r = spat.rast(nrows=3, ncols=4, xmin=0, xmax=4, ymin=0, ymax=3)
     r = r.set_values(m.ravel(order="C"))
     try:
         p = r.patches(directions=4, values=True)
@@ -105,7 +105,7 @@ def test_patches_3x4_values_d8():
     m = np.array([[1, 1, 2, 2],
                   [1, 2, 2, 1],
                   [3, 3, 1, 1]], dtype=float)
-    r = pt.rast(nrows=3, ncols=4, xmin=0, xmax=4, ymin=0, ymax=3)
+    r = spat.rast(nrows=3, ncols=4, xmin=0, xmax=4, ymin=0, ymax=3)
     r = r.set_values(m.ravel(order="C"))
     try:
         p = r.patches(directions=8, values=True)
