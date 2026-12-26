@@ -31,75 +31,7 @@ Please try it, and report any bugs you find or suggestions you may have.
 
 ## Windows installation
 
-conda from [miniforge](https://github.com/conda-forge/miniforge/releases) or
-[Anaconda](https://www.anaconda.com/download) provides pre-built GDAL, GEOS,
-and PROJ binaries with matching CMake packages, which is by far the easiest
-route on Windows.
-
-1. **Install Visual Studio Build Tools** (free) with the
-   *Desktop development with C++* workload.  From PowerShell:
-
-   ```powershell
-   winget install Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive"
-   ```
-
-   Or download the installer from
-   <https://visualstudio.microsoft.com/visual-cpp-build-tools/> and select
-   *Desktop development with C++*.
-
-2. **Create a conda environment** and install the geospatial dependencies:
-
-   ```powershell
-   conda create -n spat python=3.12
-   conda activate spat
-   conda install -c conda-forge gdal geos proj pybind11 cmake ninja
-   ```
-
-3. **Install Python build and runtime dependencies**:
-
-   ```powershell
-   pip install scikit-build-core numpy pandas matplotlib
-   ```
-
-4. **Activate the MSVC compiler** in your Miniforge / conda prompt.
-   This step is needed every time you open a new terminal:
-
-   ```cmd
-   "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsall.bat" x64
-   ```
-
-5. **Build and install** from the **spat** repository root.
-   The `SKBUILD_CMAKE_ARGS` variable tells scikit-build-core to use Ninja
-   instead of Unix Makefiles on Windows:
-
-   ```cmd
-   cd C:\path\to\spat
-   set SKBUILD_CMAKE_ARGS=-GNinja
-   pip install -e .
-   ```
-
-   scikit-build-core runs CMake automatically and places the compiled
-   `_terra.pyd` extension inside `src/spat/`.
-
-   > **Note:** if you see a CMake error about mismatched generators, delete the
-   > `build/` directory first: `rmdir /s /q build`
-
-6. **Verify**:
-
-   ```python
-   import spat
-   r = spat.rast()
-   print(r)
-   ```
-
-> **Tip:** if CMake cannot find the conda libraries, pass the prefix
-> explicitly:
-> ```powershell
-> pip install -e . -C cmake.define.CMAKE_PREFIX_PATH="%CONDA_PREFIX%\Library"
-> ```
-
-
----
+To install from source on Windows use (WSL)[https://learn.microsoft.com/en-us/windows/wsl/about].
 
 ## Linux installation
 
