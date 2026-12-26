@@ -44,14 +44,12 @@ cmake.build-type = "Release"
 # build-env bin/ to PATH, so the ninja PyPI package cannot be found by
 # scikit-build-core 0.9.x even when it is listed in build-system.requires.
 # cmake.generator was only added in scikit-build-core 0.10, so we must use
-# cmake.args here.  Windows CI overrides this via SKBUILD_CMAKE_ARGS in
-# [tool.cibuildwheel.windows] below (ninja is pre-installed on GH Actions).
-# For local Windows builds, set: $env:SKBUILD_CMAKE_ARGS="-GNinja"
+# cmake.args here.  See the override for Windows below.
 cmake.args = ["-GUnix Makefiles"]
 
 # The installed package is everything under src/spat/
 wheel.packages = ["src/spat"]
-wheel.license-files = []
+wheel.license-files = ["LICENSE"]
 
 # Make `pip install -e .` work: build the extension in-place.
 build-dir = "build/{wheel_tag}"
@@ -60,6 +58,14 @@ build-dir = "build/{wheel_tag}"
 [tool.scikit-build.cmake.define]
 # Pass through any user-set variables (e.g. CMAKE_PREFIX_PATH for custom
 # GDAL/GEOS installs) without hard-coding paths here.
+
+
+# On Windows, use the default (Visual Studio) generator. That one finds the
+# Visual C++ compiler by itself. With Ninja, CMake uses the first compiler on the
+# PATH; that is MinGW g++ on GitHub, and that cannot link to the vcpkg libraries.
+[[tool.scikit-build.overrides]]
+if.platform-system = "^win32"
+cmake.args = []
 
 
 [tool.cibuildwheel]
@@ -74,14 +80,14 @@ build = [
     "cp313-win_amd64",
     "cp314-win_amd64",
 ]
-test-command = "python -c \"import spat; print('spat', spat.__file__)\""
+# Projecting a raster also checks that the PROJ data are included.
+test-command = "python -c \"import spat; print(spat.__file__, spat.lib_version()); print(spat.rast(nrows=9, ncols=9, vals=1).project('EPSG:3857'))\""
 
 [tool.cibuildwheel.windows]
 # vcpkg is pre-installed on GitHub Actions windows-latest runners.
 before-all = "vcpkg install gdal geos proj --triplet x64-windows"
 before-build = "pip install delvewheel"
 repair-wheel-command = "delvewheel repair --add-path C:/vcpkg/installed/x64-windows/bin -w {dest_dir} {wheel}"
-# Override the Unix Makefiles default with Ninja for Windows (ninja.exe is
-# pre-installed on GitHub Actions windows-latest runners).
-# SKBUILD_CMAKE_ARGS replaces cmake.args from pyproject.toml entirely.
-environment = { CMAKE_TOOLCHAIN_FILE = "C:/vcpkg/scripts/buildsystems/vcpkg.cmake", VCPKG_TARGET_TRIPLET = "x64-windows", SKBUILD_CMAKE_ARGS = "-GNinja" }
+# SPAT_BUNDLE_DATA: include the PROJ and GDAL data files in the wheel.
+# VCPKG_APPLOCAL_DEPS: do not copy the DLLs into src/spat; delvewheel adds them.
+environment = { CMAKE_TOOLCHAIN_FILE = "C:/vcpkg/scripts/buildsystems/vcpkg.cmake", SKBUILD_CMAKE_DEFINE = "VCPKG_TARGET_TRIPLET=x64-windows;VCPKG_APPLOCAL_DEPS=OFF;SPAT_BUNDLE_DATA=ON" }

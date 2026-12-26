@@ -18,6 +18,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: vcpkg-gdal-${{ github.run_id }}
+          restore-keys: vcpkg-gdal-
+
+      - name: Install GDAL, GEOS and PROJ
+        run: vcpkg install gdal geos proj --triplet x64-windows
+
+      - uses: actions/cache/save@v4
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: vcpkg-gdal-${{ github.run_id }}
+
       - name: Build wheels
         uses: pypa/cibuildwheel@v4.4.0
 

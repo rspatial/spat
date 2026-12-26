@@ -115,12 +115,47 @@ target_compile_definitions(_terra PRIVATE
     ${TBB_COMPILE_DEFS}
 )
 
+if (MSVC)
+    target_compile_definitions(_terra PRIVATE
+        _USE_MATH_DEFINES           # M_PI
+        NOMINMAX                    # no "min" and "max" macros in windows.h
+        WIN32_LEAN_AND_MEAN         # nor "small"
+        _UCRT_NOISY_NAN             # such that NAN is a compile-time constant
+        _CRT_SECURE_NO_WARNINGS
+    )
+    target_compile_options(_terra PRIVATE /bigobj /MP /utf-8 /permissive-)
+endif()
+
 # Place the built .so / .pyd directly inside the Python package directory so
 # an editable install (pip install -e .) works without further configuration.
 set_target_properties(_terra PROPERTIES
-    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/spat"
+    # the generator expression avoids a "Release" subdirectory with Visual Studio
+    LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_SOURCE_DIR}/src/spat>"
 )
 
 # Install the extension into the wheel.  Without this, regular (non-editable)
 # installs lack _terra, because the in-tree binary is excluded via .gitignore.
 install(TARGETS _terra LIBRARY DESTINATION spat)
+
+
+# ── PROJ and GDAL data files (optional) ─────────────────────────────────────
+# Wheels need their own copy of proj.db etc. These are found in src/spat/__init__.py
+option(SPAT_BUNDLE_DATA "Include the PROJ and GDAL data files in the package" OFF)
+if (SPAT_BUNDLE_DATA)
+    set(_prefixes "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}" ${CMAKE_PREFIX_PATH} ${CMAKE_SYSTEM_PREFIX_PATH})
+    find_path(SPAT_PROJ_DATA proj.db HINTS ${_prefixes} PATH_SUFFIXES share/proj NO_CMAKE_FIND_ROOT_PATH)
+    find_path(SPAT_GDAL_DATA gdalvrt.xsd HINTS ${_prefixes} PATH_SUFFIXES share/gdal NO_CMAKE_FIND_ROOT_PATH)
+    if (NOT SPAT_PROJ_DATA OR NOT SPAT_GDAL_DATA)
+        message(FATAL_ERROR "Cannot find the PROJ and GDAL data files")
+    endif()
+    message(STATUS "PROJ data: ${SPAT_PROJ_DATA}")
+    message(STATUS "GDAL data: ${SPAT_GDAL_DATA}")
+    foreach (_lib PROJ GDAL)
+        string(TOLOWER ${_lib} _dir)
+        install(DIRECTORY "${SPAT_${_lib}_DATA}/" DESTINATION spat/share/${_dir}
+            PATTERN "*.cmake" EXCLUDE
+            PATTERN "vcpkg*" EXCLUDE
+            PATTERN "usage" EXCLUDE
+        )
+    endforeach()
+endif()

@@ -108,6 +108,20 @@ __all__ = [
 ]
 
 
+def _bundled_data() -> None:
+    """Wheels include the PROJ and GDAL data files that match their libraries"""
+    from pathlib import Path
+
+    from . import _terra
+
+    share = Path(__file__).parent / "share"
+    if (share / "proj" / "proj.db").exists():
+        for with_proj in (True, False):
+            _terra.set_proj_paths([str(share / "proj")], with_proj)
+    if (share / "gdal").is_dir():
+        _terra.gdal_setconfig("GDAL_DATA", str(share / "gdal"))
+
+
 def _temporary_directory() -> None:
     """Temporary files are removed when the session ends"""
     import shutil
@@ -121,4 +135,5 @@ def _temporary_directory() -> None:
     Finalize(None, shutil.rmtree, args=(d,), kwargs={"ignore_errors": True}, exitpriority=0)
 
 
+_bundled_data()
 _temporary_directory()
