@@ -195,8 +195,23 @@ def flip(
     return messages(x, "flip")
 
 
-def rotate(x: SpatRaster, filename: str = "", **kw: Any) -> SpatRaster:
-    """Rotate a raster 180° (i.e. shift longitude 0/360) — like R ``rotate()``."""
+def rotate(
+    x: Union[SpatRaster, SpatVector],
+    filename: str = "",
+    **kw: Any,
+) -> Union[SpatRaster, SpatVector]:
+    """
+    Rotate data along longitude — like R ``rotate()``.
+
+    A raster is rotated between 0 to 360 and -180 to 180 degrees.  For a vector
+    the arguments are ``longitude=0``, ``split=True`` and ``left=True``.
+    Splitting geometries that cross *longitude* is not implemented; use
+    ``split=False`` for data that are on both sides of it.
+    """
+    if isinstance(x, SpatVector):
+        if filename:
+            raise TypeError("rotate: filename cannot be used with a SpatVector")
+        return _rotate_vect(x, **kw)
     opt = _opt(filename, **kw)
     x = _cpp["rast.rotate"](x, True, opt)
     return messages(x, "rotate")
@@ -364,7 +379,7 @@ def clamp_ts(
 ) -> SpatRaster:
     """Clamp time series to min/max — like R ``clamp_ts()``."""
     opt = _opt(filename, **kw)
-    x = x.clamp_ts(min, max, opt)
+    x = x.clampTS(min, max, opt)
     return messages(x, "clamp_ts")
 
 
@@ -432,11 +447,13 @@ def subst(
     **kw: Any,
 ) -> SpatRaster:
     """Substitute values — like R ``subst()``."""
+    import numpy as np
+
     opt = _opt(filename, **kw)
     use_others = others is not None
     ov = float(others) if use_others else float("nan")
-    from_v = [float(v) for v in from_val]
-    to_v = [float(v) for v in to_val]
+    from_v = np.atleast_1d(np.asarray(from_val, dtype=float)).tolist()
+    to_v = np.atleast_1d(np.asarray(to_val, dtype=float)).tolist()
     x = x.lookup_subst(from_v, to_v, use_others, ov, opt)
     return messages(x, "subst")
 
@@ -720,8 +737,15 @@ def stretch(
     **kw: Any,
 ) -> SpatRaster:
     """Stretch values — like R ``stretch()``."""
+    import numpy as np
+
     opt = _opt(filename, **kw)
-    x = _cpp["rast.stretch"](x, minv, maxv, minq, maxq, smin, smax, bylayer, maxcell, opt)
+    # these can be a single number or have one value for each layer
+    args = [
+        np.atleast_1d(np.asarray(v, dtype=float)).tolist()
+        for v in (minv, maxv, minq, maxq, smin, smax)
+    ]
+    x = _cpp["rast.stretch"](x, *args, bylayer, float(maxcell), opt)
     return messages(x, "stretch")
 
 
@@ -903,10 +927,17 @@ def _aoi_from_raster(y: SpatRaster) -> Optional[str]:
         return None
 
 
+def _default_warp_method(x: SpatRaster) -> str:
+    """Default resampling method for project() and resample(), as in R."""
+    if x.hasCategories()[0] or x.rgb:
+        return "near"
+    return "bilinear"
+
+
 def _project_raster(
     x: SpatRaster,
     y: Union[SpatRaster, str],
-    method: str = "bilinear",
+    method: Optional[str] = None,
     mask: bool = False,
     align_only: bool = False,
     pipeline: str = "",
@@ -923,6 +954,9 @@ def _project_raster(
 
     Parameters
     ----------
+    method : str, optional
+        Resampling method.  The default is ``"near"`` if the first layer is
+        categorical or if *x* is an RGB raster, and ``"bilinear"`` otherwise.
     pipeline : str
         A PROJ pipeline string for the transformation.
         Forces *by_util=True* automatically.
@@ -936,6 +970,8 @@ def _project_raster(
     by_util : bool
         Use GDALWarp utility instead of the custom chunked warper.
     """
+    if method is None:
+        method = _default_warp_method(x)
     if warp_opts is None:
         warp_opts = kw.pop("warpOpts", None)
     if trans_opts is None:
@@ -967,11 +1003,18 @@ def _project_raster(
 def resample(
     x: SpatRaster,
     y: SpatRaster,
-    method: str = "bilinear",
+    method: Optional[str] = None,
     filename: str = "",
     **kw: Any,
 ) -> SpatRaster:
-    """Resample to match *y* — like R ``resample()``."""
+    """
+    Resample to match *y* — like R ``resample()``.
+
+    The default *method* is ``"near"`` if the first layer is categorical or if
+    *x* is an RGB raster, and ``"bilinear"`` otherwise.
+    """
+    if method is None:
+        method = _default_warp_method(x)
     opt = _opt(filename, **kw)
     x = x.warp(y, "", method, False, False, True, "", 0.0, 0.0, [], [], opt)
     return messages(x, "resample")
@@ -1019,8 +1062,19 @@ def _project_vector(
     return messages(x, "project")
 
 
-def _rotate_vect(x: SpatVector, longitude: float = 0.0, left: bool = True) -> SpatVector:
+def _rotate_vect(
+    x: SpatVector,
+    longitude: float = 0.0,
+    split: bool = True,
+    left: bool = True,
+) -> SpatVector:
     """Rotate vector longitude (internal)."""
+    if split:
+        e = x.extent().vector
+        if longitude < e[0] or longitude > e[1]:
+            return shift(x, -360 if left else 360)
+        raise NotImplementedError(
+            "rotate: splitting geometries is not implemented; use split=False")
     x = x.rotate_longitude(longitude, left)
     return messages(x, "rotate")
 
@@ -1211,7 +1265,7 @@ def _otsu(values: "np.ndarray", counts: "np.ndarray") -> float:
 
 def thresh(
     x: SpatRaster,
-    method: str = "mean",
+    method: str = "otsu",
     max_cell: int = 1_000_000,
     as_raster: bool = True,
     filename: str = "",
@@ -1224,7 +1278,7 @@ def thresh(
     ----------
     x : SpatRaster
     method : str
-        ``"mean"``, ``"median"``, or ``"otsu"``.
+        ``"otsu"`` (default), ``"mean"``, or ``"median"``.
     max_cell : int
         Maximum cells sampled for ``"median"`` method.
     as_raster : bool

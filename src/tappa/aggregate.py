@@ -24,10 +24,10 @@ _AGG_FUNS = {
 
 def _aggregate_rast(
     x: SpatRaster,
-    fact: Union[int, List[int]],
+    fact: Union[int, List[int]] = 2,
     fun: Union[str, Callable] = "mean",
     *,
-    na_rm: bool = True,
+    na_rm: bool = False,
     filename: str = "",
     overwrite: bool = False,
 ) -> SpatRaster:
@@ -70,36 +70,37 @@ def _aggregate_rast(
     if not callable(fun):
         raise ValueError(f"Unknown aggregation function: {fun!r}")
 
-    # Fallback: manual aggregation
+    # Fallback: manual aggregation. fun gets the values of one block and layer.
+    if fact_l > 1:
+        raise NotImplementedError(
+            "aggregate: layers can only be aggregated with a built-in function")
     nr, nc = x.nrow(), x.ncol()
     nl = x.nlyr()
-    vals = _read_values(x).reshape(nr * nc, nl, order='F')
-    new_nr = max(1, nr // fact_r)
-    new_nc = max(1, nc // fact_c)
+    vals = _read_values(x).reshape(nl, nr, nc)
 
-    result = np.full((new_nr * new_nc, nl), float("nan"))
-    for r in range(new_nr):
-        for c in range(new_nc):
-            r0, r1 = r * fact_r, min((r + 1) * fact_r, nr)
-            c0, c1 = c * fact_c, min((c + 1) * fact_c, nc)
-            cell_idx = []
-            for ri in range(r0, r1):
-                for ci in range(c0, c1):
-                    cell_idx.append(ri * nc + ci)
-            block = vals[cell_idx]
-            if na_rm:
-                block = block[~np.isnan(block).any(axis=1)] if block.ndim == 2 else block[~np.isnan(block)]
-            if len(block) == 0:
-                result[r * new_nc + c] = float("nan")
-            else:
-                result[r * new_nc + c] = fun(block, axis=0)
+    # let terra compute the output geometry (incomplete blocks are kept)
+    out = _cpp_rast_aggregate(
+        x.geometry(nl, False, False, False, False),
+        [fact_r, fact_c, 1], "mean", na_rm, spatoptions())
+    out = messages(out, "aggregate")
+    new_nr, new_nc = out.nrow(), out.ncol()
 
-    from .rast import rast
-    out = rast(x)
-    out.setRows(new_nr)
-    out.setCols(new_nc)
-    opt = spatoptions()
-    out.setValues(result.ravel(order='C').tolist(), opt)
+    result = np.full((nl, new_nr, new_nc), float("nan"))
+    for i in range(nl):
+        for r in range(new_nr):
+            rows = vals[i, r * fact_r:(r + 1) * fact_r]
+            for c in range(new_nc):
+                block = rows[:, c * fact_c:(c + 1) * fact_c].ravel()
+                if na_rm:
+                    block = block[~np.isnan(block)]
+                if block.size > 0:
+                    result[i, r, c] = fun(block)
+
+    out.setValues(result.ravel().tolist(), spatoptions())
+    out = messages(out, "aggregate")
+    if filename:
+        from .write import write
+        return write(out, filename, overwrite=overwrite)
     return out
 
 
@@ -160,7 +161,7 @@ def aggregate(
     """
     Aggregate a :class:`SpatRaster` or :class:`SpatVector` — like R ``aggregate()``.
 
-    For rasters: ``aggregate(x, fact, fun='mean', …)``.
+    For rasters: ``aggregate(x, fact=2, fun='mean', …)``.
     For vectors: ``aggregate(x, by=None, dissolve=True)``.
     """
     if isinstance(x, SpatRaster):

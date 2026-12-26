@@ -31,8 +31,7 @@ def is_factor(x: SpatRaster) -> List[bool]:
 
 def asFactor(x: SpatRaster) -> SpatRaster:
     """Convert *x* to a categorical raster (in-place on a copy)."""
-    x = x.deepcopy() if hasattr(x, 'deepcopy') else x
-    x.pntr = x.makeCategorical(-1, _opt())
+    x = x.makeCategorical(-1, _opt())
     return messages(x, "asFactor")
 
 

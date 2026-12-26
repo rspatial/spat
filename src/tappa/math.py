@@ -243,7 +243,8 @@ def ifel(
         no_val = float(no)
 
     # Ensure test is 0/1/NA
-    logical_test = test.math("abs", _opt())
+    logical_test = messages(
+        test.arith_numb([0.0], "!=", False, False, _opt()), "ifel")
 
     if yes_is_num and no_is_num:
         return classify(
@@ -257,11 +258,11 @@ def ifel(
     if no_is_num:
         no_r = classify(logical_test, [[0, no_val], [1, float("nan")]])
     else:
-        no_r = mask(no, logical_test, maskvalues=[float("nan"), 1.0])
+        no_r = mask(no, logical_test, mask_values=[float("nan"), 1.0])
 
     if yes_is_num:
         yes_r = classify(logical_test, [[1, yes_val], [0, float("nan")]])
     else:
-        yes_r = mask(yes, logical_test, maskvalues=[float("nan"), 0.0])
+        yes_r = mask(yes, logical_test, mask_values=[float("nan"), 0.0])
 
     return cover(no_r, yes_r, values=float("nan"), filename=filename, overwrite=overwrite)

@@ -13,6 +13,9 @@ def _opt() -> SpatOptions:
     return SpatOptions()
 
 
+# captured before methods.py replaces it
+_cpp_is_related = SpatVector.is_related
+
 _DE9IM_RELATIONS = {
     "intersects", "touches", "crosses", "overlaps",
     "within", "contains", "covers", "coveredBy",
@@ -26,9 +29,11 @@ def _to_vect(x) -> SpatVector:
     if isinstance(x, SpatVector):
         return x
     if isinstance(x, SpatRaster):
-        return x.as_polygons(True, False, True, False, _opt())
+        from .coerce import asPolygons
+        return asPolygons(x, extent=True)  # as in R
     if isinstance(x, SpatExtent):
-        return x.as_polygons()
+        from .coerce import asPolygons
+        return asPolygons(x)
     raise TypeError(f"Cannot convert {type(x)} to SpatVector")
 
 
@@ -57,7 +62,7 @@ def is_related(
     # C++ getPrepRelateFun has no handler for "equals"; use DE-9IM directly.
     if relation.lower() == "equals":
         relation = "T*F**FFF*"
-    out = xv.is_related(yv, relation)
+    out = _cpp_is_related(xv, yv, relation)
     messages(xv, "is_related")
     return np.array(out, dtype=bool)
 

@@ -8,6 +8,7 @@ import numpy as np
 
 from ._terra import SpatRaster, SpatVector, SpatExtent, SpatOptions
 from ._helpers import messages
+from .cells import _cpp_cellFromXY, _cpp_xyFromCell
 
 
 def _opt() -> SpatOptions:
@@ -71,7 +72,7 @@ def _build_df(
         d["cell"] = cell_idx.astype(float)
     if want_xy:
         cell_floats = cell_idx.astype(float).tolist()
-        xy_raw = x.xyFromCell(cell_floats)
+        xy_raw = _cpp_xyFromCell(x, cell_floats)
         d["x"] = np.array(xy_raw[0], dtype=float)
         d["y"] = np.array(xy_raw[1], dtype=float)
     if want_values:
@@ -245,13 +246,13 @@ def spatSample(
 def _cells_to_points(x: SpatRaster, cell_idx: np.ndarray) -> SpatVector:
     """Convert 0-based cell indices to a SpatVector of points."""
     cell_floats = cell_idx.astype(float).tolist()
-    xy_raw = x.xyFromCell(cell_floats)
+    xy_raw = _cpp_xyFromCell(x, cell_floats)
     coords = np.column_stack([
         np.array(xy_raw[0], dtype=float),
         np.array(xy_raw[1], dtype=float),
     ])
     from .vect import vect
-    return vect(coords, type="points", crs=x.crs() if hasattr(x, "crs") else "")
+    return vect(coords, type="points", crs=x.get_crs("wkt"))
 
 
 def _sample_extent(
@@ -271,7 +272,7 @@ def _sample_extent(
         s = x.sampleRandom(size, lonlat, 0)
     else:
         s = x.sampleRegular(size, lonlat)
-    arr = np.array(s, dtype=float).reshape(-1, 2)
+    arr = np.array(s, dtype=float).reshape(2, -1).T
     if asPoints:
         from .vect import vect
         return vect(arr, type="points")
@@ -308,13 +309,13 @@ def gridSample(
     numpy.ndarray of indices (0-based) into *xy*.
     """
     if isinstance(xy, SpatVector):
-        crds = np.array(xy.coordinates(), dtype=float).reshape(-1, 2)
+        crds = np.array(xy.coordinates(), dtype=float)[:2].T
     else:
         crds = np.asarray(xy, dtype=float)
         if crds.ndim == 1:
             crds = crds.reshape(1, -1)
 
-    cell = r.cellFromXY(crds[:, 0].tolist(), crds[:, 1].tolist(), float("nan"))
+    cell = _cpp_cellFromXY(r, crds[:, 0].tolist(), crds[:, 1].tolist(), float("nan"))
     cell = np.array(cell, dtype=float)
     valid = ~np.isnan(cell)
     cell = cell.astype(int)

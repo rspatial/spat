@@ -21,6 +21,35 @@ def _opt() -> SpatOptions:
     return SpatOptions()
 
 
+def _rast_from_cells(
+    x: SpatRaster,
+    v: np.ndarray,
+    filename: str = "",
+    overwrite: bool = False,
+    names: Optional[List[str]] = None,
+) -> SpatRaster:
+    """New raster with the geometry of *x* and values *v* (ncell, or ncell x nlyr)."""
+    from .rast import rast
+    v = np.asarray(v, dtype=float)
+    if v.ndim == 1:
+        v = v.reshape(-1, 1)
+    e = x.extent.vector
+    out = rast(
+        nrows=x.nrow(), ncols=x.ncol(), nlyrs=int(v.shape[1]),
+        xmin=float(e[0]), xmax=float(e[1]),
+        ymin=float(e[2]), ymax=float(e[3]),
+        crs=x.get_crs("wkt"),
+        names=names,
+    )
+    # terra stores values layer by layer
+    out.setValues(v.ravel(order="F").tolist(), _opt())
+    messages(out, "setValues")
+    if filename:
+        from .write import write
+        return write(out, filename, overwrite=overwrite)
+    return out
+
+
 def _make_text_fun(fun: Union[str, Callable]) -> Optional[str]:
     """Try to map a callable to its C++ shortcut name."""
     if isinstance(fun, str):
@@ -81,23 +110,7 @@ def app(
     nl = x.nlyr()
     v = _read_values(x).reshape(nr * nc, nl, order='F')
     result = np.apply_along_axis(fn, 1, v)
-    if result.ndim == 1:
-        result = result.reshape(-1, 1)
-
-    from .rast import rast
-    out_nl = int(result.shape[1])
-    ext_v = x.extent.vector
-    out = rast(
-        nrows=nr, ncols=nc, nlyrs=out_nl,
-        xmin=float(ext_v[0]), xmax=float(ext_v[1]),
-        ymin=float(ext_v[2]), ymax=float(ext_v[3]),
-        crs=x.get_crs("wkt") or None,
-    )
-    # Layer-major flat (terra stores values layer-by-layer):
-    flat = result.T.ravel(order='C')
-    opt = _opt()
-    out.setValues(flat.tolist(), opt)
-    return out
+    return _rast_from_cells(x, result, filename, overwrite)
 
 
 def lapp(
@@ -144,23 +157,7 @@ def lapp(
         layer_args = [v[:, i] for i in range(nl)]
         result = fun(*layer_args, *args)
 
-    result = np.asarray(result, dtype=float)
-    if result.ndim == 1:
-        result = result.reshape(-1, 1)
-
-    from .rast import rast
-    out_nl = int(result.shape[1])
-    ext_v = x.extent.vector
-    out = rast(
-        nrows=nr, ncols=nc, nlyrs=out_nl,
-        xmin=float(ext_v[0]), xmax=float(ext_v[1]),
-        ymin=float(ext_v[2]), ymax=float(ext_v[3]),
-        crs=x.get_crs("wkt") or None,
-    )
-    flat = result.T.ravel(order='C')
-    opt = _opt()
-    out.setValues(flat.tolist(), opt)
-    return out
+    return _rast_from_cells(x, result, filename, overwrite)
 
 
 def tapp(
@@ -194,8 +191,9 @@ def tapp(
     nl = x.nlyr()
 
     # Resolve time-based index strings
-    if isinstance(index, str) and x.hasTime:
-        import re
+    if isinstance(index, str):
+        if not x.hasTime:
+            raise ValueError("tapp: x has no time stamps")
         choices = {
             "years": "years", "months": "months", "days": "days",
             "yearmonths": "yearmonths", "yearweeks": "yearweeks",
@@ -215,20 +213,25 @@ def tapp(
         elif step == "yearmonths":
             index = [datetime.utcfromtimestamp(t).strftime("%Y%m") for t in raw]
         else:
-            index = raw
+            iso = [datetime.utcfromtimestamp(t).isocalendar() for t in raw]
+            index = [f"{i[0]}{i[1]:02d}" for i in iso]
 
     index = list(index) if not isinstance(index, list) else index
     if len(index) < nl:
         index = (index * ((nl // len(index)) + 1))[:nl]
 
+    # one output layer per group, in order of first appearance
+    nms = [str(g) for g in dict.fromkeys(index)]
+
     txt = _make_text_fun(fun)
     if txt is not None and txt in _CPP_FUNS:
         # Use C++ backend
         int_index = _factor_encode(index)
-        nms = _make_unique_names(index)
         opt = spatoptions(filename, overwrite)
         xc = x.apply(int_index, txt, na_rm, nms, [], "", "UTC", opt)
-        return messages(xc, "tapp")
+        messages(xc, "tapp")
+        xc.setNames(nms, True)
+        return xc
 
     if not callable(fun):
         raise ValueError(f"Unknown function: {fun!r}")
@@ -249,13 +252,10 @@ def tapp(
             r = r.reshape(-1, 1)
         parts.append(r)
     result = np.concatenate(parts, axis=1)
-
-    from .rast import rast
-    out = rast(x)
-    out.nlyr = result.shape[1]
-    opt = _opt()
-    out.setValues(result.ravel(order='C').tolist(), opt)
-    return out
+    if result.shape[1] != len(nms):
+        n = result.shape[1] // len(nms)
+        nms = [f"{g}_{i}" for g in nms for i in range(n)]
+    return _rast_from_cells(x, result, filename, overwrite, nms)
 
 
 def xapp(
@@ -287,17 +287,11 @@ def xapp(
     nlx = x.nlyr()
     nly = y.nlyr()
     vx = _read_values(x).reshape(nr * nc, nlx, order='F')
+    from .values import compareGeom
+    compareGeom(x, y, crs=False)
     vy = _read_values(y).reshape(nr * nc, nly, order='F')
     result = np.array([fun(vx[i], vy[i]) for i in range(nr * nc)], dtype=float)
-    if result.ndim == 1:
-        result = result.reshape(-1, 1)
-
-    from .rast import rast
-    out = rast(x)
-    out.nlyr = result.shape[1]
-    opt = _opt()
-    out.setValues(result.ravel(order='C').tolist(), opt)
-    return out
+    return _rast_from_cells(x, result, filename, overwrite)
 
 
 def rapp(
@@ -327,7 +321,8 @@ def rapp(
     fun : str or callable
     na_rm : bool
     fill : float
-        Padding value for cells where first > last.
+        Value passed to a custom *fun* for cells without a valid range of
+        layers.
     clamp : bool
         Clamp indices to ``[0, nlyr - 1]``.
     circular : bool
@@ -339,40 +334,67 @@ def rapp(
     -------
     SpatRaster
     """
-    if isinstance(first, int) and isinstance(last, int):
+    nl = x.nlyr()
+    index = []
+    fixed = []
+    for nm, v in (("first", first), ("last", last)):
+        if isinstance(v, SpatRaster):
+            index.append(v.subset(0))
+            fixed.append(float("nan"))
+        elif isinstance(v, (int, float, np.integer)) and v == int(v):
+            if not 0 <= v < nl:
+                raise ValueError(f"rapp: '{nm}' should be between 0 and {nl - 1}")
+            fixed.append(float(v))
+        else:
+            raise TypeError(f"rapp: '{nm}' must be an integer or a SpatRaster")
+    if not index:
         raise ValueError(
             "At least one of 'first' or 'last' must be a SpatRaster. "
             "Use app() for a fixed range."
         )
-
-    firstval = first if isinstance(first, (int, float)) else float("nan")
-    lastval = last if isinstance(last, (int, float)) else float("nan")
-    index = last if np.isnan(firstval) else first
-    if not isinstance(index, SpatRaster):
-        raise TypeError("index must be a SpatRaster")
+    from .rast import rast
+    from .values import compareGeom
+    index = index[0] if len(index) == 1 else rast(index)
+    compareGeom(x, index, crs=False)
 
     txt = _make_text_fun(fun)
     if txt and txt in _CPP_FUNS:
         opt = spatoptions(filename, overwrite)
-        xc = x.rapply(index, firstval, lastval, txt, clamp, na_rm, circular, opt)
+        # layer numbers are 1-based in C++
+        idx = messages(index.arith_numb([1.0], "+", False, False, _opt()), "rapp")
+        xc = x.rapply(idx, fixed[0] + 1, fixed[1] + 1, txt, clamp, na_rm, circular, opt)
         return messages(xc, "rapp")
 
     if not callable(fun):
         raise ValueError(f"Unknown function: {fun!r}")
 
-    nr, nc = x.nrow(), x.ncol()
-    nl = x.nlyr()
-    vals = x.rappvals(index, firstval, lastval, clamp, False, fill, 0, nr * nc, circular)
-    result = np.array([fun(np.array(v, dtype=float)) for v in vals], dtype=float)
-    if result.ndim == 1:
-        result = result.reshape(-1, 1)
+    n = x.nrow() * x.ncol()
+    vals = _read_values(x).reshape(nl, n)
+    idx = _read_values(index).reshape(-1, n)
+    start = np.full(n, fixed[0]) if not np.isnan(fixed[0]) else idx[0]
+    end = np.full(n, fixed[1]) if not np.isnan(fixed[1]) else idx[-1]
 
-    from .rast import rast
-    out = rast(x)
-    out.nlyr = result.shape[1]
-    opt = _opt()
-    out.setValues(result.ravel(order='C').tolist(), opt)
-    return out
+    result = []
+    for i in range(n):
+        a, b = start[i], end[i]
+        v = None
+        if not (np.isnan(a) or np.isnan(b)):
+            a, b = int(a), int(b)
+            if clamp:
+                a, b = max(a, 0), min(b, nl - 1)
+                if circular:
+                    a, b = min(a, nl - 1), max(b, 0)
+            if 0 <= a < nl and 0 <= b < nl:
+                if a <= b:
+                    v = vals[a:b + 1, i]
+                elif circular:
+                    v = np.concatenate([vals[a:, i], vals[:b + 1, i]])
+        if v is None:
+            v = np.array([fill], dtype=float)
+        elif na_rm:
+            v = v[~np.isnan(v)]
+        result.append(fun(v))
+    return _rast_from_cells(x, np.array(result, dtype=float), filename, overwrite)
 
 
 def sapp(
@@ -418,19 +440,4 @@ def _factor_encode(labels) -> List[int]:
         if v not in seen:
             seen[v] = len(seen) + 1
         result.append(seen[v])
-    return result
-
-
-def _make_unique_names(labels) -> List[str]:
-    counts: dict = {}
-    seen: dict = {}
-    result = []
-    for v in labels:
-        k = str(v)
-        if k not in seen:
-            seen[k] = 1
-            result.append(k)
-        else:
-            seen[k] += 1
-            result.append(f"{k}.{seen[k]}")
     return result

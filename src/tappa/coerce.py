@@ -67,7 +67,7 @@ def asPolygons(
             from .crs import crs as get_crs
             e = make_ext(x)
             return asPolygons(e, crs=get_crs(x))
-        if x.geomtype() == "points":
+        if x.type() == "points":
             x = asLines(x)
         xc = x.polygonize()
         return messages(xc, "asPolygons")
@@ -114,7 +114,7 @@ def asLines(
         return asLines(asPolygons(x, crs=crs))
     if isinstance(x, SpatRaster):
         if na_rm:
-            p = asPolygons(x[0:1], round=False, aggregate=False, values=False, na_rm=True)
+            p = asPolygons(x.subset(0), round=False, aggregate=False, values=False, na_rm=True)
             return asLines(p)
         opt = _opt()
         v = x.asLines(opt)
@@ -257,7 +257,7 @@ def asDataFrame(
     xy: bool = False,
     cells: bool = False,
     time: bool = False,
-    na_rm: bool = False,
+    na_rm: Optional[bool] = None,
     wide: bool = True,
 ) -> "pd.DataFrame":
     """
@@ -272,8 +272,9 @@ def asDataFrame(
         Include cell number column (0-based cell index).
     time : bool
         Include time column (if available).
-    na_rm : bool
-        Drop rows where all value columns are NA.
+    na_rm : bool, optional
+        If None (default), drop rows where all layers are NA.  If True, drop
+        rows where any layer is NA.  If False, keep all rows.
     wide : bool
         Wide format (one column per layer); only False is not yet supported.
 
@@ -307,7 +308,8 @@ def asDataFrame(
         col_data[name] = v[:, i]
 
     df = pd.DataFrame(col_data)
-    if na_rm:
-        value_cols = nms
-        df = df.dropna(subset=value_cols, how="all").reset_index(drop=True)
+    if na_rm is None or na_rm:
+        isna = np.isnan(v)
+        drop = isna.any(axis=1) if na_rm else isna.all(axis=1)
+        df = df[~drop].reset_index(drop=True)
     return df

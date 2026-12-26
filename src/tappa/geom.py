@@ -19,6 +19,10 @@ _cpp_vect_union      = SpatVector.union
 _cpp_vect_intersect  = SpatVector.intersect
 _cpp_vect_erase      = SpatVector.erase
 _cpp_vect_buffer     = SpatVector.buffer
+_cpp_vect_rotate     = SpatVector.rotate
+_cpp_vect_hull       = SpatVector.hull
+_cpp_vect_delaunay   = SpatVector.delaunay
+_cpp_vect_voronoi    = SpatVector.voronoi
 _cpp_vect_simplify   = SpatVector.simplify
 _cpp_vect_mask       = SpatVector.mask
 _cpp_vect_flip       = SpatVector.flip
@@ -427,7 +431,7 @@ def spin(
     e = x.extent().vector
     _x0 = x0 if x0 is not None else (e[0] + e[1]) / 2.0
     _y0 = y0 if y0 is not None else (e[2] + e[3]) / 2.0
-    x = x.rotate(float(angle), float(_x0), float(_y0))
+    x = _cpp_vect_rotate(x, float(angle), [float(_x0)], [float(_y0)])
     return messages(x, "spin")
 
 
@@ -471,7 +475,7 @@ def hull(
     t = type.lower()
     if t not in valid:
         raise ValueError(f"hull: type must be one of {valid}")
-    x = x.hull(t, by, float(param), allow_holes, tight)
+    x = _cpp_vect_hull(x, t, by, float(param), allow_holes, tight)
     return messages(x, "hull")
 
 
@@ -494,7 +498,7 @@ def delaunay(
     Returns:
         SpatVector of polygons (or lines when ``as_lines=True``).
     """
-    x = x.delaunay(tolerance, as_lines, constrained)
+    x = _cpp_vect_delaunay(x, tolerance, as_lines, constrained)
     return messages(x, "delaunay")
 
 
@@ -522,7 +526,7 @@ def voronoi(
     if x.nrow() == 0:
         raise ValueError("voronoi: input has no geometries")
     if x.type() != "points":
-        x = x.as_points(False, True)
+        x = x.asPoints(False, True)
     if bnd is None:
         bnd_v = SpatVector()
     elif isinstance(bnd, SpatExtent):
@@ -534,7 +538,7 @@ def voronoi(
         from .extent import ext as _ext
         from .vect import vect as _vect
         bnd_v = _vect(_ext(bnd))
-    x = x.voronoi(bnd_v, tolerance, as_lines)
+    x = _cpp_vect_voronoi(x, bnd_v, tolerance, as_lines)
     return messages(x, "voronoi")
 
 
@@ -635,6 +639,7 @@ def thin_nodes(
     x: SpatVector,
     threshold: float = 1e-6,
     make_valid_after: bool = True,
+    unit: str = "m",
 ) -> SpatVector:
     """
     Thin geometries by removing nodes that are closer than a threshold.
@@ -645,11 +650,14 @@ def thin_nodes(
             value are removed.
         make_valid_after: If True, :func:`make_valid` is run on the result
             to ensure validity.
+        unit: Unit of *threshold* for lon/lat data; ``"m"`` or ``"km"``.
 
     Returns:
         SpatVector with thinned geometries.
     """
-    x = x.thin_nodes(threshold)
+    if unit not in ("m", "km"):
+        raise ValueError("thin_nodes: unit must be 'm' or 'km'")
+    x = x.thin_nodes(float(threshold), unit)
     x = messages(x, "thinNodes")
     if make_valid_after:
         x = make_valid(x)
@@ -703,6 +711,12 @@ def shared_paths(
     else:
         x = x.shared_paths2(y, True)
     x = messages(x, "sharedPaths")
+    if x.nrow() > 1:
+        # consistent order, as in R
+        from ._helpers import _getSpatDF
+        d = _getSpatDF(x.df)
+        order = d.sort_values(["id1", "id2"], kind="stable").index
+        x = messages(x.subset_rows([int(i) for i in order]), "sharedPaths")
     return x
 
 

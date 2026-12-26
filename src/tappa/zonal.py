@@ -49,7 +49,7 @@ def zonal(
     z: SpatRaster,
     fun: Union[str, Callable] = "mean",
     *,
-    na_rm: bool = True,
+    na_rm: bool = False,
     as_raster: bool = False,
     wide: bool = True,
     filename: str = "",

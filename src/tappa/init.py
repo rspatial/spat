@@ -76,7 +76,7 @@ def init(
     y = rast(x)
     if np.isscalar(fun):
         val = float(fun)
-        xc = y.initv(val, opt)
+        xc = y.initv([val], opt)
         return messages(xc, "init")
 
     arr = np.asarray(fun, dtype=float)

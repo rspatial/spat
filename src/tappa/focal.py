@@ -3,6 +3,8 @@ focal.py — focal (moving-window) statistics and focal matrices.
 """
 from __future__ import annotations
 from typing import Callable, List, Optional, Union
+import warnings
+
 import numpy as np
 
 from ._terra import SpatRaster, SpatOptions
@@ -127,13 +129,13 @@ def _na_policy_to_cpp(na_policy: str, na_rm: bool) -> tuple[bool, bool, bool]:
 
 def focal(
     x: SpatRaster,
-    w: Union[int, List, np.ndarray],
+    w: Union[int, List, np.ndarray] = 3,
     fun: Union[str, Callable] = "sum",
     *,
-    na_rm: bool = True,
+    na_rm: bool = False,
     fillvalue: float = float("nan"),
     expand: bool = False,
-    na_policy: str = "omit",
+    na_policy: str = "all",
     filename: str = "",
     overwrite: bool = False,
 ) -> SpatRaster:
@@ -157,8 +159,9 @@ def focal(
     expand : bool
         Expand the output to accommodate window overlap.
     na_policy : str
-        ``"omit"`` (skip NA input), ``"only"`` (only apply to NA cells),
-        or ``"all"`` (apply even when any NA is present).
+        ``"all"`` (default; compute a value for all cells), ``"only"``
+        (only for cells that are NA), or ``"omit"`` (only for cells that are
+        not NA).
     filename : str
     overwrite : bool
 
@@ -209,24 +212,45 @@ def focal(
 # focal3D
 # ---------------------------------------------------------------------------
 
+_FOCAL3D_FUNS = {
+    "sum": lambda v: np.nansum(v, axis=1),
+    "mean": lambda v: np.nanmean(v, axis=1),
+    "median": lambda v: np.nanmedian(v, axis=1),
+    "min": lambda v: np.nanmin(v, axis=1),
+    "max": lambda v: np.nanmax(v, axis=1),
+    "prod": lambda v: np.nanprod(v, axis=1),
+    "sd": lambda v: np.nanstd(v, axis=1, ddof=1),
+    "std": lambda v: np.nanstd(v, axis=1),
+}
+
+
 def focal3D(
     x: SpatRaster,
-    w: List,
-    fun: Union[str, Callable] = "sum",
+    w: Union[int, List[int]] = 3,
+    fun: Union[str, Callable] = "mean",
     *,
-    na_rm: bool = True,
+    na_rm: bool = False,
     filename: str = "",
     overwrite: bool = False,
 ) -> SpatRaster:
     """
     3-D focal function across rows, columns, and layers.
 
+    The output has ``nlyr(x) - w[0] + 1`` layers, one for each position of the
+    window for which all its layers exist.
+
     Parameters
     ----------
     x : SpatRaster
-    w : list [nlyr_window, nrow_window, ncol_window]
+    w : int or list [nlyr_window, nrow_window, ncol_window]
+        The number of rows and columns must be odd.  A single number is used
+        for all three dimensions.
     fun : str or callable
+        One of ``"sum"``, ``"mean"``, ``"median"``, ``"min"``, ``"max"``,
+        ``"prod"``, ``"sd"``, ``"std"``; or a function that gets a 1-D array
+        with the values in the window and returns a single number.
     na_rm : bool
+        Ignore NA values.
     filename : str
     overwrite : bool
 
@@ -234,11 +258,49 @@ def focal3D(
     -------
     SpatRaster
     """
+    if isinstance(w, (int, np.integer)):
+        w = [w, w, w]
     if len(w) != 3:
         raise ValueError("w must have three elements [nlyr, nrow, ncol]")
+    wl, wr, wc = (int(i) for i in w)
+    nl = x.nlyr()
+    if not 1 <= wl <= nl:
+        raise ValueError("focal3D: the number of layers in w must be between 1 and nlyr(x)")
+    if wr < 1 or wc < 1 or wr % 2 == 0 or wc % 2 == 0:
+        raise ValueError("focal3D: w must be odd sized in rows and columns")
     txt = fun if isinstance(fun, str) else getattr(fun, "__name__", "")
-    if txt in _FOCAL_FUNS:
-        opt = spatoptions(filename, overwrite)
-        xc = x.focal3d(w, txt, na_rm, opt)
-        return messages(xc, "focal3D")
-    raise NotImplementedError("Custom functions are not supported for focal3D")
+    f = _FOCAL3D_FUNS.get(txt)
+    if f is None and not callable(fun):
+        raise ValueError(
+            f"focal3D: unknown function {fun!r}; use one of "
+            f"{sorted(_FOCAL3D_FUNS)} or a function")
+
+    from .app import _rast_from_cells
+    from .values import focalValues
+
+    def window(i):
+        return focalValues(x.subset(i), [wr, wc], 0, x.nrow())
+
+    win = [window(i) for i in range(wl)]
+    out = []
+    for i in range(nl - wl + 1):
+        if i > 0:
+            win = win[1:] + [window(i + wl - 1)]
+        v = np.concatenate(win, axis=1)
+        ok = ~np.isnan(v)
+        res = np.full(v.shape[0], np.nan)
+        if f is not None:
+            # NA if there are no values (or if any is NA and na_rm is False)
+            use = ok.any(axis=1) if na_rm else ok.all(axis=1)
+            if use.any():
+                with warnings.catch_warnings():
+                    # sd of a single value
+                    warnings.simplefilter("ignore", RuntimeWarning)
+                    res[use] = f(v[use])
+        else:
+            for j in range(v.shape[0]):
+                z = v[j][ok[j]] if na_rm else v[j]
+                if z.size > 0:
+                    res[j] = fun(z)
+        out.append(res)
+    return _rast_from_cells(x, np.column_stack(out), filename, overwrite)

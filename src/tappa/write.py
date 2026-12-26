@@ -41,7 +41,7 @@ def _write_raster(
     filename: str,
     overwrite: bool = False,
     filetype: Optional[str] = None,
-    datatype: str = "FLT4S",
+    datatype: Optional[str] = None,
     gdal: Optional[List[str]] = None,
     **kwargs,
 ) -> SpatRaster:
@@ -58,10 +58,11 @@ def _write_raster(
         If False (default), raise an error if *filename* already exists.
     filetype : str, optional
         GDAL driver name (e.g. ``"GTiff"``).  Auto-detected if None.
-    datatype : str
-        Output data type: ``"FLT4S"`` (float32, default), ``"FLT8S"``
+    datatype : str, optional
+        Output data type: ``"FLT4S"`` (float32), ``"FLT8S"``
         (float64), ``"INT2S"`` (int16), ``"INT4S"`` (int32), ``"INT1U"``
-        (uint8), etc.
+        (uint8), etc.  By default terra selects it: ``"FLT4S"``, or an
+        integer type for categorical, integer or boolean values.
     gdal : list of str, optional
         GDAL creation options (e.g. ``["COMPRESS=LZW"]``).
     **kwargs
@@ -75,7 +76,8 @@ def _write_raster(
     if not filename:
         raise ValueError("provide a filename")
     opt = spatoptions(filename, overwrite)
-    opt.datatype = datatype
+    if datatype:
+        opt.datatype = datatype
     if filetype:
         opt.filetype = filetype
     if gdal:
@@ -259,7 +261,7 @@ def blocks(x: SpatRaster, n: int = 4) -> dict:
     """
     opt = spatoptions()
     opt.ncopies = n
-    b = x.getBlockSizeR(opt)
+    b = x.getBlockSize(opt)
     return b
 
 

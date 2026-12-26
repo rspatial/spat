@@ -196,7 +196,7 @@ def rasterize(
     geom_type = geom_type_raw[0] if isinstance(geom_type_raw, list) else geom_type_raw
 
     if "points" in geom_type.lower():
-        xy = np.array(x.coordinates(), dtype=float).reshape(-1, 2)
+        xy = np.array(x.coordinates(), dtype=float)[:2].T
         fun_str = _normalize_rasterize_fun(fun)
         values_arr = _point_rasterize_values(x, field, fun_str, len(xy))
         return _rasterize_points_xy(

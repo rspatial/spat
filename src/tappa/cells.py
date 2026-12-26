@@ -11,6 +11,10 @@ import numpy as np
 from ._terra import SpatRaster, SpatVector, SpatExtent, SpatOptions
 from ._helpers import messages
 
+# C++ methods, captured before methods.py replaces them
+_cpp_xyFromCell = SpatRaster.xyFromCell
+_cpp_cellFromXY = SpatRaster.cellFromXY
+
 
 def _as_cell_list(cell: Union[int, float, np.integer, List, np.ndarray]) -> List[int]:
     """Coerce *cell* to a list of 0-based cell indices."""
@@ -81,16 +85,17 @@ def cells(
         return np.arange(0, n, dtype=int)
 
     if isinstance(y, SpatExtent):
-        raw = x.extCells(y.pntr) if hasattr(y, "pntr") else x.extCells(y)
+        raw = x.extCells(y)
         return np.array(raw, dtype=int)
 
     if isinstance(y, SpatVector):
         if touches is None:
-            from .vect import is_lines
+            from .spatvec import is_lines
 
             touches = is_lines(y)
-        raw = x.vectCells(y, touches, small, method, weights, exact, opt)
-        if y.geomtype() == "points":
+        raw = x.vectCells(y, bool(touches), small, method, weights, exact, opt)
+        messages(x, "cells")
+        if y.type() == "points":
             if method == "bilinear":
                 m = np.array(raw, dtype=float).reshape(y.nrow(), -1)
                 ids = np.arange(0, y.nrow(), dtype=int).reshape(-1, 1)
@@ -103,7 +108,8 @@ def cells(
                 return m
         else:
             ncols = 3 if (weights or exact) else 2
-            m = np.array(raw, dtype=float).reshape(-1, ncols)
+            # column-major: all IDs, then all cells (, then all weights)
+            m = np.array(raw, dtype=float).reshape(-1, ncols, order="F")
             return m
 
     # Numeric value matching
@@ -116,7 +122,7 @@ def cells(
     if pairs:
         out = []
         for arr in raw_list:
-            m = np.array(arr, dtype=float).reshape(-1, 2)
+            m = np.array(arr, dtype=float).reshape(2, -1).T
             out.append(m)
         return out
     else:
@@ -175,7 +181,7 @@ def cellFromXY(
             arr = arr.reshape(1, -1)
         xs = arr[:, 0]
         ys = arr[:, 1]
-    raw = x.cellFromXY(xs.tolist(), ys.tolist(), float("nan"))
+    raw = _cpp_cellFromXY(x, xs.tolist(), ys.tolist(), float("nan"))
     return np.array(raw, dtype=float)
 
 
@@ -207,8 +213,9 @@ def xyFromCell(x: SpatRaster, cell: Union[int, float, np.integer, List[int], np.
     numpy.ndarray, shape (n, 2), columns [x, y].
     """
     cell = _as_cell_list(cell)
-    coords = x.xyFromCell([float(c) for c in cell])
-    return np.array(coords, dtype=float).reshape(-1, 2)
+    coords = _cpp_xyFromCell(x, [float(c) for c in cell])
+    # coords has all x, then all y
+    return np.array(coords, dtype=float).reshape(2, -1).T
 
 
 def rowColFromCell(
@@ -230,5 +237,5 @@ def rowColFromCell(
     cell = _as_cell_list(cell)
     cell_f = [float(c) for c in cell]
     rc = x.rowColFromCell(cell_f)
-    arr = np.array(rc, dtype=int).reshape(-1, 2)
-    return arr
+    # rc has all rows, then all columns
+    return np.array(rc, dtype=int).reshape(2, -1).T

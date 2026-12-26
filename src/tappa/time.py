@@ -12,6 +12,10 @@ from ._terra import SpatRaster
 # has_time / timeInfo
 # ---------------------------------------------------------------------------
 
+# captured before methods.py replaces it
+_cpp_setTime = SpatRaster.setTime
+
+
 def has_time(x: SpatRaster) -> bool:
     """Return True if *x* has time metadata."""
     return bool(x.hasTime)
@@ -140,7 +144,7 @@ def setTime(
     xc = x.deepcopy() if hasattr(x, 'deepcopy') else x
 
     if value is None:
-        xc.setTime([], "remove", "")
+        _cpp_setTime(xc, [], "remove", "")
         return xc
 
     if len(value) != xc.nlyr():
@@ -179,6 +183,6 @@ def setTime(
         else:
             seconds_i.append(int(round(float(s))))
 
-    if not xc.setTime(seconds_i, detected_step, tz):
+    if not _cpp_setTime(xc, seconds_i, detected_step, tz):
         raise RuntimeError("could not set time metadata")
     return xc

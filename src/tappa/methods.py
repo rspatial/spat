@@ -18,7 +18,23 @@ conventions — the registered wrappers follow the R-like Python API.
 """
 from __future__ import annotations
 
-from ._terra import SpatRaster, SpatVector, SpatExtent
+import functools
+
+from ._terra import SpatRaster, SpatVector, SpatExtent, SpatOptions
+
+
+def _high_or_low(fn, raw):
+    """
+    Method that calls the Python function *fn*, or the C++ method *raw* with
+    the same name if one of the arguments is a ``SpatOptions``. The Python
+    functions never take that; low-level calls always do.
+    """
+    @functools.wraps(fn)
+    def method(self, *args, **kwargs):
+        if any(isinstance(a, SpatOptions) for a in args):
+            return raw(self, *args, **kwargs)
+        return fn(self, *args, **kwargs)
+    return method
 
 
 def registerMethods() -> None:
@@ -97,6 +113,7 @@ def registerMethods() -> None:
     from .merge import merge, mosaic
     from .coerce import asPolygons, asLines, asPoints, asArray, asMatrix, asDataFrame
     from .plot import plot, plot_rgb
+    from .spatvec import crds, expanse
     from .tileApply import tileApply, getTileExtents, makeTiles
 
     _rast_methods = {
@@ -106,65 +123,63 @@ def registerMethods() -> None:
         "ymin":           lambda self: float(self.extent.vector[2]),
         "ymax":           lambda self: float(self.extent.vector[3]),
         # geometry / metadata
-        "crop":           lambda self, y, **kw: crop(self, y, **kw),
-        "mask":           lambda self, m, **kw: mask(self, m, **kw),
-        "buffer":         lambda self, width, **kw: buffer(self, width, **kw),
-        "resample":       lambda self, y, **kw: resample(self, y, **kw),
-        "project":        lambda self, crs, **kw: project(self, crs, **kw),
-        "trim":           lambda self, **kw: trim(self, **kw),
-        "flip":           lambda self, **kw: flip(self, **kw),
-        "rotate":         lambda self, **kw: rotate(self, **kw),
-        "shift":          lambda self, **kw: shift(self, **kw),
-        "rev":            lambda self, **kw: revRaster(self, **kw),
-        "aggregate":      lambda self, fact, fun="mean", **kw: aggregate(self, fact, fun, **kw),
-        "disagg":         lambda self, fact, **kw: disagg(self, fact, **kw),
+        "crop": crop,
+        "mask": mask,
+        "buffer": buffer,
+        "resample": resample,
+        "project": project,
+        "trim": trim,
+        "flip": flip,
+        "rotate": rotate,
+        "shift": shift,
+        "rev": revRaster,
+        "aggregate": aggregate,
+        "disagg": disagg,
         # values
-        "values":         lambda self: values(self),
-        "setValues":     lambda self, v: set_values(self, v),
-        "focalValues":   lambda self, w=3, **kw: focalValues(self, w, **kw),
-        "has_values":     lambda self: has_values(self),
-        "in_memory":      lambda self: in_memory(self),
-        "minMax":        lambda self: minMax(self),
+        "values": values,
+        "setValues": set_values,
+        "focalValues": focalValues,
+        "has_values": has_values,
+        "in_memory": in_memory,
+        "minMax": minMax,
         # classification / recoding
-        "classify":       lambda self, rcl, **kw: classify(self, rcl, **kw),
-        "subst":          lambda self, from_v, to_v, **kw: subst(self, from_v, to_v, **kw),
-        "clamp":          lambda self, lower, upper, **kw: clamp(self, lower, upper, **kw),
-        "ifel":           lambda self, test, false_val, **kw: ifel(self, test, false_val, **kw),
+        "classify": classify,
+        "subst": subst,
+        "clamp": clamp,
+        "ifel": ifel,
         # raster analysis
-        "boundaries":     lambda self, **kw: boundaries(self, **kw),
-        "patches":        lambda self, **kw: patches(self, **kw),
-        "terrain":        lambda self, v="slope", **kw: terrain(self, v, **kw),
-        "flowAccumulation": lambda self, weight=None, **kw: flowAccumulation(
-            self, weight=weight, **kw
-        ),
-        "pitfinder":    lambda self, **kw: pitfinder(self, **kw),
-        "focal":          lambda self, w, fun="sum", **kw: focal(self, w, fun, **kw),
-        "focal3D":        lambda self, w, fun="sum", **kw: focal3D(self, w, fun, **kw),
-        "zonal":          lambda self, z, fun="mean", **kw: zonal(self, z, fun, **kw),
-        "expanse":        lambda self, **kw: expanse(self, **kw),
-        "app":            lambda self, fun, **kw: app(self, fun, **kw),
-        "lapp":           lambda self, fun, **kw: lapp(self, fun, **kw),
-        "tapp":           lambda self, index, fun, **kw: tapp(self, index, fun, **kw),
-        "sapp":           lambda self, fun, **kw: sapp(self, fun, **kw),
-        "extract":        lambda self, y, **kw: extract(self, y, **kw),
+        "boundaries": boundaries,
+        "patches": patches,
+        "terrain": terrain,
+        "flowAccumulation": flowAccumulation,
+        "pitfinder": pitfinder,
+        "focal": focal,
+        "focal3D": focal3D,
+        "zonal": zonal,
+        "expanse": expanse,
+        "app": app,
+        "lapp": lapp,
+        "tapp": tapp,
+        "sapp": sapp,
+        "extract": extract,
         "rasterize":      lambda self, v, **kw: rasterize(v, self, **kw),
         # cells / coordinates
-        "cells":          lambda self, y=None, **kw: cells(self, y, **kw),
-        "xyFromCell":   lambda self, cell: xyFromCell(self, cell),
-        "cellFromXY":   lambda self, xy: cellFromXY(self, xy),
+        "cells": cells,
+        "xyFromCell": xyFromCell,
+        "cellFromXY": cellFromXY,
         # math
         "log":            lambda self, base=None: log(self) if base is None else log(self, base),
-        "sqrt":           lambda self: sqrt(self),
-        "abs":            lambda self: rast_abs(self),
-        "ceiling":        lambda self: ceiling(self),
-        "floor":          lambda self: floor(self),
-        "round":          lambda self, digits=0: round_(self, digits),
-        "cumsum":         lambda self: cumsum(self),
-        "stretch":        lambda self, **kw: stretch(self, **kw),
+        "sqrt": sqrt,
+        "abs": rast_abs,
+        "ceiling": ceiling,
+        "floor": floor,
+        "round": round_,
+        "cumsum": cumsum,
+        "stretch": stretch,
         # NA
-        "is_na":          lambda self: is_na(self),
-        "not_na":         lambda self: not_na(self),
-        "count_na":       lambda self: count_na(self),
+        "is_na": is_na,
+        "not_na": not_na,
+        "count_na": count_na,
         # summaries (global)
         "sum":            lambda self, na_rm=False: rast_sum(self, na_rm=na_rm),
         "mean":           lambda self, na_rm=False: rast_mean(self, na_rm=na_rm),
@@ -172,67 +187,69 @@ def registerMethods() -> None:
         "max":            lambda self, na_rm=False: rast_max(self, na_rm=na_rm),
         "sd":             lambda self, na_rm=False: stdevRast(self, na_rm=na_rm),
         # levels / categories
-        "levels":         lambda self: levels(self),
-        "setLevels":     lambda self, v: setLevels(self, v),
-        "cats":           lambda self: cats(self),
-        "is_factor":      lambda self: is_factor(self),
-        "asFactor":      lambda self: asFactor(self),
-        "catalyze":       lambda self: catalyze(self),
+        "levels": levels,
+        "setLevels": setLevels,
+        "cats": cats,
+        "is_factor": is_factor,
+        "asFactor": asFactor,
+        "catalyze": catalyze,
         # time
-        "has_time":       lambda self: has_time(self),
-        "getTime":       lambda self: getTime(self),
-        "setTime":       lambda self, v, **kw: setTime(self, v, **kw),
+        "has_time": has_time,
+        "getTime": getTime,
+        "setTime": setTime,
         # write / update
-        "write":          lambda self, filename, **kw: write(self, filename, **kw),
-        "update":         lambda self, **kw: update(self, **kw),
+        "write": write,
+        "update": update,
         # stats
-        "autocor":        lambda self, **kw: autocor(self, **kw),
-        "layerCor":      lambda self, fun="cor", **kw: layerCor(self, fun, **kw),
-        "rowSums":       lambda self, **kw: row_sums(self, **kw),
-        "colSums":       lambda self, **kw: col_sums(self, **kw),
+        "autocor": autocor,
+        "layerCor": layerCor,
+        "rowSums": row_sums,
+        "colSums": col_sums,
         # merge
-        "merge":          lambda self, *others, **kw: merge(self, *others, **kw),
-        "mosaic":         lambda self, *others, **kw: mosaic(self, *others, **kw),
+        "merge": merge,
+        "mosaic": mosaic,
         # sampling
-        "sample":         lambda self, size, **kw: spatSample(self, size, **kw),
+        "sample": spatSample,
         # window
-        "window":         lambda self: has_window(self),
-        "setWindow":     lambda self, e: setWindow(self, e),
-        "removeWindow":  lambda self: removeWindow(self),
-        "extend":         lambda self, y, **kw: extend(self, y, **kw),
+        "window": has_window,
+        "setWindow": setWindow,
+        "removeWindow": removeWindow,
+        "extend": extend,
         # coerce
-        "asPolygons":    lambda self, **kw: asPolygons(self, **kw),
-        "asPoints":      lambda self, **kw: asPoints(self, **kw),
-        "asArray":       lambda self, **kw: asArray(self, **kw),
-        "asMatrix":      lambda self, **kw: asMatrix(self, **kw),
-        "asDataFrame":  lambda self, **kw: asDataFrame(self, **kw),
+        "asLines": asLines,
+        "crds": crds,
+        "asPolygons": asPolygons,
+        "asPoints": asPoints,
+        "asArray": asArray,
+        "asMatrix": asMatrix,
+        "asDataFrame": asDataFrame,
         # plot
-        "plot":           lambda self, **kw: plot(self, **kw),
-        "plotRGB":       lambda self, **kw: plot_rgb(self, **kw),
+        "plot": plot,
+        "plotRGB": plot_rgb,
         # tiles
-        "tileApply":      lambda self, fun, cores=1, **kw: tileApply(self, fun, cores, **kw),
-        "getTileExtents": lambda self, y=None, **kw: getTileExtents(self, y, **kw),
-        "makeTiles":      lambda self, y, **kw: makeTiles(self, y, **kw),
+        "tileApply": tileApply,
+        "getTileExtents": getTileExtents,
+        "makeTiles": makeTiles,
     }
 
-    # Methods to always register (Python wrappers that supersede the C++ raw method).
-    # NOTE: after the camelCase rename some Python wrappers gained the same name
-    # as the C++ pybind binding (setValues, asPolygons, asPoints, asLines,
-    # asFactor, makeTiles, …). Forcing the override here used to cause infinite
-    # recursion (the wrapper called e.g. ``y.setValues(...)``, which dispatched
-    # back through the lambda). Names that exist as C++ methods are now left
-    # alone — use ``pt.setValues(r, v)``, ``pt.asPolygons(r)``, etc. for the
-    # Python wrapper conveniences (broadcasting, kwarg defaults).
+    # Methods to always register: Python wrappers that supersede the C++ method
+    # with the same name. The Python code uses a reference to the C++ method that
+    # was captured before it was replaced (otherwise there would be recursion).
+    # Other C++ methods that take a SpatOptions remain available for calls that
+    # use one; see _high_or_low.
     _rast_force = {
         "crop", "mask", "buffer", "project", "names", "classify", "values",
         "aggregate", "focal", "zonal", "extract", "app", "lapp", "tapp", "sapp",
         "merge", "mosaic", "write", "plot",
         "levels", "cats", "is_factor",
         "is_na", "not_na", "sum", "mean", "min", "max",
+        "xyFromCell", "cellFromXY", "setTime",
     }
     for name, fn in _rast_methods.items():
         if name in _rast_force or not hasattr(SpatRaster, name):
             setattr(SpatRaster, name, fn)
+        elif "SpatOptions" in (getattr(SpatRaster, name).__doc__ or ""):
+            setattr(SpatRaster, name, _high_or_low(fn, getattr(SpatRaster, name)))
 
     # ── SpatVector methods ────────────────────────────────────────────────────
 
@@ -261,51 +278,52 @@ def registerMethods() -> None:
     from .merge import merge
     from .write import write
     _vect_methods = {
-        "project":        lambda self, crs, **kw: project(self, crs, **kw),
-        "crop":           lambda self, y, **kw: crop(self, y, **kw),
-        "mask":           lambda self, m, **kw: mask(self, m, **kw),
-        "buffer":         lambda self, width, **kw: buffer(self, width, **kw),
-        "hull":           lambda self, **kw: hull(self, **kw),
-        "voronoi":        lambda self, **kw: voronoi(self, **kw),
-        "delaunay":       lambda self, **kw: delaunay(self, **kw),
-        "simplify":       lambda self, tol, **kw: simplify_geom(self, tol, **kw),
-        "thinNodes":     lambda self, threshold=1e-6, **kw: thin_nodes(self, threshold, **kw),
-        "thin":           lambda self, d, **kw: thin(self, d, **kw),
-        "is_valid":       lambda self: is_valid(self),
-        "makeValid":     lambda self: make_valid(self),
-        "is_empty":       lambda self: is_empty(self),
-        "union":          lambda self, y=None, **kw: union(self, y, **kw),
-        "intersect":      lambda self, y, **kw: intersect(self, y, **kw),
-        "erase":          lambda self, y, **kw: erase(self, y, **kw),
-        "disagg":         lambda self, **kw: disagg(self, **kw),
-        "flip":           lambda self, **kw: flip(self, **kw),
-        "rotate":         lambda self, **kw: rotate(self, **kw),
-        "shift":          lambda self, **kw: shift(self, **kw),
-        "rescale":        lambda self, **kw: rescale(self, **kw),
-        "aggregate":      lambda self, *args, **kw: aggregate(self, *args, **kw),
-        "spin":           lambda self, angle, **kw: spin(self, angle, **kw),
-        "gaps":           lambda self, **kw: gaps(self, **kw),
-        "expanse":        lambda self, **kw: expanse(self, **kw),
-        "perim":          lambda self: perim(self),
-        "geomtype":       lambda self: geomtype(self),
-        "has_z":          lambda self: has_z(self),
-        "crds":           lambda self, **kw: crds(self, **kw),
-        "geom":           lambda self, **kw: geom(self, **kw),
-        "as_df":          lambda self: vectAsDF(self),
-        "as_wkt":         lambda self: geomAsWkt(self),
-        "relate":         lambda self, y, relation, **kw: relate(self, y, relation, **kw),
-        "is_related":     lambda self, y, relation, **kw: is_related(self, y, relation, **kw),
-        "distance":       lambda self, y=None, **kw: distance(self, y, **kw),
-        "rasterize":      lambda self, r, **kw: rasterize_fn(self, r, **kw),
+        "project": project,
+        "crop": crop,
+        "mask": mask,
+        "buffer": buffer,
+        "hull": hull,
+        "voronoi": voronoi,
+        "delaunay": delaunay,
+        "simplify": simplify_geom,
+        "thinNodes": thin_nodes,
+        "thin": thin,
+        "is_valid": is_valid,
+        "makeValid": make_valid,
+        "is_empty": is_empty,
+        "union": union,
+        "intersect": intersect,
+        "erase": erase,
+        "disagg": disagg,
+        "flip": flip,
+        "rotate": rotate,
+        "shift": shift,
+        "rescale": rescale,
+        "aggregate": aggregate,
+        "spin": spin,
+        "gaps": gaps,
+        "expanse": expanse,
+        "perim": perim,
+        "geomtype": geomtype,
+        "has_z": has_z,
+        "crds": crds,
+        "geom": geom,
+        "as_df": vectAsDF,
+        "as_wkt": geomAsWkt,
+        "relate": relate,
+        "is_related": is_related,
+        "distance": distance,
+        "rasterize": rasterize_fn,
         "extract":        lambda self, r, **kw: extract_fn(r, self, **kw),
-        "merge":          lambda self, y=None, *more, **kw: merge(self, y, *more, **kw),
-        "write":          lambda self, filename, **kw: write(self, filename, **kw),
+        "merge": merge,
+        "write": write,
     }
 
     _vect_force = {
         "crop", "mask", "buffer", "simplify", "project",
         "union", "intersect", "erase", "merge", "write",
         "rasterize", "extract", "distance",
+        "hull", "voronoi", "delaunay", "thinNodes", "is_related",
         "flip", "rotate", "shift", "rescale", "disagg", "aggregate",
     }
     for name, fn in _vect_methods.items():

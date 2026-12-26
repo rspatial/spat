@@ -575,6 +575,12 @@ PYBIND11_MODULE(_terra, m) {
         .def("sample",       &SpatVector::sample)
         .def("sampleGeom",   &SpatVector::sample_geom)
         .def("remove_duplicate_nodes", &SpatVector::remove_duplicate_nodes)
+        .def("make_nodes",   &SpatVector::make_nodes)
+        .def("thin_nodes",   &SpatVector::thin_nodes)
+        .def("shared_paths",
+            (SpatVector (SpatVector::*)(bool))(&SpatVector::shared_paths))
+        .def("shared_paths2",
+            (SpatVector (SpatVector::*)(SpatVector, bool))(&SpatVector::shared_paths))
         .def("cross_dateline",         &SpatVector::cross_dateline)
         .def("fix_lonlat_overflow",    &SpatVector::fix_lonlat_overflow)
         .def("densify",      &SpatVector::densify)
@@ -796,6 +802,11 @@ PYBIND11_MODULE(_terra, m) {
         .def("asLines",         &SpatRaster::as_lines)
         .def("asPolygons",      &SpatRaster::as_polygons)
         .def("polygonize",      &SpatRaster::polygonize)
+        .def("dense_extent",    &SpatRaster::dense_extent)
+        .def("crds",            &SpatRaster::coordinates)
+        .def("vectCells",       &SpatRaster::vectCells)
+        .def("extCells",        &SpatRaster::extCells)
+        .def("align",           &SpatRaster::align)
 
         .def("atan2",           &SpatRaster::atan_2)
         .def("bilinearValues",  &SpatRaster::bilinearValues)
@@ -924,6 +935,8 @@ PYBIND11_MODULE(_terra, m) {
         .def("similarity",   &SpatRaster::similarity)
         .def("terrain",      &SpatRaster::terrain)
         .def("hillshade",    &SpatRaster::hillshade)
+        .def("apply",        &SpatRaster::apply)
+        .def("rapply",       &SpatRaster::rapply)
         .def("summary",      &SpatRaster::summary)
         .def("summary_numb", &SpatRaster::summary_numb)
         .def("transpose",    &SpatRaster::transpose)

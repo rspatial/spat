@@ -57,7 +57,7 @@ def test_set_values_flat_is_layer_by_layer():
 def test_coerce_from_file(elev, logo):
     v = pt.values(elev)
     np.testing.assert_array_equal(pt.as_matrix(elev).ravel(), v[:, 0])
-    np.testing.assert_array_equal(pt.as_data_frame(elev).to_numpy(), v)
+    np.testing.assert_array_equal(pt.as_data_frame(elev, na_rm=False).to_numpy(), v)
     np.testing.assert_array_equal(
         pt.as_array(logo).reshape(3, -1).T, pt.values(logo))
 

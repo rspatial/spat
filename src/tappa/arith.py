@@ -161,6 +161,9 @@ def _rast_binop(a: SpatRaster, b: Any, op: str) -> SpatRaster:
         if isinstance(b, np.ndarray):
             flat = b.astype("float64").ravel(order="C").tolist()
             dims = [int(b.shape[0]), int(b.shape[1])] if b.ndim == 2 else [1, int(b.size)]
+            if op == "%/%":  # not available in arith_m
+                r = messages(a.arith_m(flat, "/", dims, False, _opt()), op)
+                return messages(r.math("floor", _opt()), op)
             r = a.arith_m(flat, op, dims, False, _opt())
             return messages(r, op)
     except ImportError:
@@ -437,7 +440,7 @@ def global_(
     na_rm : bool
         If True, NA cells are dropped before reducing.
     weights : SpatRaster, optional
-        Per-cell weights (currently only honoured for ``fun="mean"``).
+        Per-cell weights (only for ``fun="mean"`` and ``fun="sum"``).
 
     Returns
     -------
@@ -452,11 +455,11 @@ def global_(
     opt = SpatOptions()
 
     if weights is not None:
-        if len(funs) != 1 or funs[0] != "mean":
+        if len(funs) != 1 or funs[0] not in ("mean", "sum"):
             raise NotImplementedError(
-                "global_(weights=...) currently only supports fun='mean'"
+                "global_(weights=...) currently only supports fun='mean' and fun='sum'"
             )
-        sdf = x.global_weighted_mean(weights, bool(na_rm), opt)
+        sdf = x.global_weighted_mean(weights, funs[0], bool(na_rm), opt)
     else:
         sdf = x.mglobal(funs, bool(na_rm), opt)
 
@@ -915,6 +918,8 @@ def register_operators() -> None:
         "//": ("__floordiv__",  "__rfloordiv__"),
         "%":  ("__mod__",       "__rmod__"),
     }
+    # Python operators that have another name in the C++ code
+    _cpp_op = {"**": "^", "//": "%/%"}
     for op, (fa, ra) in _sym_map.items():
         def _make_op(o: str):
             def _fwd(a: SpatRaster, b: Any) -> SpatRaster:
@@ -922,7 +927,7 @@ def register_operators() -> None:
             def _rev(a: SpatRaster, b: Any) -> SpatRaster:
                 return _rast_rbinop(b, a, o)
             return _fwd, _rev
-        fwd, rev = _make_op(op)
+        fwd, rev = _make_op(_cpp_op.get(op, op))
         setattr(SpatRaster, fa, fwd)
         setattr(SpatRaster, ra, rev)
 
