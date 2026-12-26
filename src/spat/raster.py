@@ -207,6 +207,9 @@ class SpatRaster(SpatObject):
     def __getitem__(self, key: Any) -> Any:
         return wrap(_subset._spatraster_getitem(self._ptr, key))
 
+    def __setitem__(self, key: Any, value: Any) -> None:
+        self._ptr = _subset._spatraster_setitem(self._ptr, unwrap(key), unwrap(value))
+
     def __len__(self) -> int:
         return self.nlyr
 

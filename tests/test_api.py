@@ -422,6 +422,7 @@ VECTOR = {
     "zonal": lambda d: d.pts.zonal(d.lux.aggregate("NAME_1")),
     "zoom": lambda d: d.lux.zoom(d.e),
     "adjacent": lambda d: d.lux.adjacent(),
+    "autocor": lambda d: d.lux.autocor("AREA"),
     "aggregate": lambda d: d.lux.aggregate("ID_1"),
     "as_data_frame": lambda d: d.lux.as_data_frame(geom="WKT"),
     "as_lines": lambda d: d.lux.as_lines(),

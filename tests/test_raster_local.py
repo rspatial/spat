@@ -156,13 +156,24 @@ def test_scale_linear_unit_range():
 
 
 def test_focal_mat_circle_7x7():
-    """
-    focalMat(r, d=3*res, type='circle') → 7×7 for res=1/9 and d=3*(1/9).
-    In spat focalMat takes radius in cells: radius = d/res = 3.
-    """
-    fm = spat.focal_mat("circle", r=3)
+    r = spat.rast(nrows=9, ncols=9, xmin=0, xmax=9, ymin=0, ymax=9)
+    fm = spat.focal_mat(r, 3, "circle")
     assert fm.shape == (7, 7), f"Expected (7,7), got {fm.shape}"
-    assert np.nansum(fm) > 0
+    assert (fm > 0).sum() == 29
+    np.testing.assert_allclose(fm.sum(), 1)
+    assert np.isnan(spat.focal_mat(1, 3, fill_na=True)).sum() == 20
+
+
+def test_focal_mat_gauss_rectangle():
+    # values from R terra: focalMat(rast(res=1), c(1,2), "Gauss")
+    m = spat.focal_mat(1, [1, 2], "Gauss")
+    np.testing.assert_allclose(m[2], [0.0219, 0.0983, 0.1621, 0.0983, 0.0219], atol=1e-4)
+    assert spat.focal_mat(1, 2, "Gauss").shape == (13, 13)
+    m = spat.focal_mat([1, 2], [2, 5], "rectangle")
+    assert m.shape == (5, 5)
+    np.testing.assert_allclose(m, 1 / 25)
+    with pytest.raises(ValueError):
+        spat.focal_mat(1, 2, "square")
 
 
 def test_which_lyr_first_always_true():

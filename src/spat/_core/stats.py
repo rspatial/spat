@@ -356,6 +356,46 @@ def _local_geary(
     return messages(_rast_arith_numb(e_ij, s2, "/"), "autocor")
 
 
+def _autocor_vect(
+    x: "SpatVector", field: Union[str, Sequence[float]], w: Any = "queen", method: str = "moran"
+) -> Union[float, np.ndarray]:
+    """
+    Spatial autocorrelation of an attribute.
+
+    Parameters
+    ----------
+    x : SpatVector
+    field : str or array
+        The name of a numeric attribute; or a value for each geometry.
+    w : array or str
+        The spatial weights: a square matrix with a row and a column for each
+        geometry. For polygons it can also be ``"queen"`` or ``"rook"``, to use
+        weight 1 for adjacent polygons, and 0 for other polygons.
+    method : str
+        ``"moran"`` (Moran's I), ``"geary"`` (Geary's C), ``"gi"`` or ``"gi*"`` (the
+        standardized Getis-Ord statistics), ``"locmor"`` (local Moran's I), or
+        ``"mean"`` (local mean).
+
+    Returns
+    -------
+    float for "moran" and "geary"; otherwise an array with a value for each geometry
+    """
+    method = method.lower()
+    if isinstance(field, str):
+        from .subset import _spatvector_getitem
+        field = _spatvector_getitem(x, field)
+    values = np.asarray(field, dtype=float).ravel()
+    if np.all(np.isnan(values)):
+        raise ValueError("autocor: all values are NA")
+    if isinstance(w, str):
+        from .relate import adjacent
+        w = np.asarray(adjacent(x, w, pairs=False), dtype=float)
+        if method == "gi*":
+            np.fill_diagonal(w, 1)
+    out = _autocor_numeric(values, w, method)
+    return float(out) if np.ndim(out) == 0 else out
+
+
 def _autocor_numeric(
     x: np.ndarray, w: np.ndarray, method: str
 ) -> Union[float, np.ndarray]:

@@ -254,27 +254,120 @@ def _spatraster_getitem(self, key):
     )
 
 
+def _spatraster_setitem(self, key, value):
+    """
+    Change values or layers; the opposite of ``_spatraster_getitem``. Returns a
+    new C++ object.
+
+    * ``r[x] = value`` where *x* is a SpatRaster: change the cells for which *x* is
+      not zero (``False``) and not missing. *value* is a number or a SpatRaster.
+    * ``r[cell] = value`` and ``r[row, col] = value`` change a single cell.
+    * ``r["name"] = value`` and ``r[[layers]] = value`` replace layers; or add a
+      layer if there is no layer with that name.
+    """
+    from .math import ifel
+    from .arith import is_na
+    from .rast import rast
+    from .values import set_values
+
+    if isinstance(key, SpatRaster):
+        out = messages(ifel(ifel(is_na(key), 0, key), value, self), "[<-")
+        if out.nlyr() == self.nlyr():
+            out.setNames(_cpp_layer_names(self), False)
+        return out
+
+    if isinstance(key, tuple) and len(key) == 1:
+        key = key[0]
+
+    if isinstance(key, (str, list, np.ndarray)):
+        keys = [key] if isinstance(key, str) else list(key)
+        if len(keys) and all(isinstance(k, (bool, np.bool_)) for k in keys):
+            if len(keys) != self.nlyr():
+                raise ValueError("the number of logical values does not match the number of layers")
+            keys = [i for i, k in enumerate(keys) if k]
+        if not keys:
+            return self.deepcopy()
+        if not isinstance(value, SpatRaster):
+            value = set_values(rast(self, nlyrs=len(keys)), value)
+        elif value.nlyr() not in (1, len(keys)):
+            raise ValueError(f"expected 1 or {len(keys)} layers, not {value.nlyr()}")
+        out = self.deepcopy()
+        opt = SpatOptions()
+        for i, k in enumerate(keys):
+            y = _subset_rast(value, [i if value.nlyr() > 1 else 0])
+            names = _cpp_layer_names(out)
+            if isinstance(k, str):
+                y.setNames([k], False)
+                n = names.index(k) if k in names else out.nlyr()
+            else:
+                n = int(k) + (self.nlyr() if k < 0 else 0)
+                if n < 0 or n >= self.nlyr():
+                    raise IndexError("layer index out of range")
+                y.setNames([names[n]], False)
+            if n == out.nlyr():
+                out.addSource(y, True, opt)
+                messages(out, "[[<-")
+            else:
+                out = messages(out.replace(y, n, opt), "[[<-")
+        return out
+
+    nr, nc = self.nrow(), self.ncol()
+    if _is_scalar_int_index(key):
+        cell = int(key) + (nr * nc if key < 0 else 0)
+        if cell < 0 or cell >= nr * nc:
+            raise IndexError("cell index out of range")
+    elif isinstance(key, tuple) and len(key) == 2 and all(_is_scalar_int_index(k) for k in key):
+        r, c = int(key[0]), int(key[1])
+        r, c = r + (nr if r < 0 else 0), c + (nc if c < 0 else 0)
+        if r < 0 or r >= nr or c < 0 or c >= nc:
+            raise IndexError("row or column out of range")
+        cell = r * nc + c
+    else:
+        raise TypeError(
+            f"SpatRaster cannot assign with {type(key).__name__!r}; use r[x] with a raster x, "
+            "r[i] or r[i, j] for a cell, r[[...]] for layers, or set_values(cells=)"
+        )
+    value = np.asarray(value, dtype=float)
+    return set_values(self, value.reshape(1, -1) if value.ndim else value, cells=[cell])
+
+
 def _spatvector_setitem(self, key, value):
     """``v["col"] = values`` adds or replaces an attribute column.
 
-    Mirrors R's ``v$col <- values`` / ``v[["col"]] <- values``: dispatches
-    on the value's dtype to the appropriate C++ ``add_column_*`` method.
+    A single value is used for all geometries. Otherwise there must be a value for
+    each geometry.
     """
+    import pandas as pd
+
+    from ._helpers import _get_spat_df, _make_spat_df
+
     if not isinstance(key, str):
         raise TypeError("SpatVector column assignment expects a string column name")
-    arr = np.asarray(value)
-    name = str(key)
-    # Replace if column already exists.
-    if name in _cpp_layer_names(self):
-        self.remove_column(name)
-    if arr.dtype.kind in ("i", "u"):
-        self.add_column_long([int(x) for x in arr.ravel()], name)
-    elif arr.dtype.kind == "b":
-        self.add_column_bool([int(bool(x)) for x in arr.ravel()], name)
-    elif arr.dtype.kind in ("U", "S", "O"):
-        self.add_column_string([str(x) for x in arr.ravel()], name)
-    else:  # float, complex (cast to float)
-        self.add_column_double([float(x) for x in arr.ravel()], name)
+    n = self.nrow()
+    if np.ndim(value) == 0:
+        value = [value] * n
+    if not isinstance(value, (pd.Series, pd.Categorical, pd.api.extensions.ExtensionArray)):
+        value = np.asarray(value)
+        # e.g. an array with one column
+        value = value.ravel() if value.size == max(value.shape) else value
+    if np.ndim(value) != 1 or len(value) != n:
+        raise ValueError(f"expected 1 or {n} values, not {np.size(value)}")
+    value = pd.Series(value).reset_index(drop=True)
+
+    df = _get_spat_df(self.df)
+    if df is None or df.shape[1] == 0:
+        df = pd.DataFrame(index=range(n))
+    names = list(df.columns)
+    columns = [df.iloc[:, i] for i in range(len(names))]
+    if key in names:
+        columns[names.index(key)] = value
+    else:
+        names.append(key)
+        columns.append(value)
+    df = pd.DataFrame(dict(enumerate(columns)))
+    df.columns = names
+    self.set_df(_make_spat_df(df))
+    messages(self, "[<-")
 
 
 def _spatvector_getitem(self, key):

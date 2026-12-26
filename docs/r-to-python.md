@@ -276,6 +276,18 @@ These are methods with the same name as in R:
 
 `add`, `adjacent`, `aggregate`, `agitate`, `align`, `animate`, `app`, `approximate`, `atan2`, `autocor`, `barplot`, `blocks`, `boundaries`, `boxplot`, `buffer`, `cartogram`, `catalyze`, `cats`, `cells`, `centroids`, `chunk`, `clamp`, `clamp_ts`, `classify`, `clearance`, `colorize`, `coltab`, `compare`, `concats`, `contour`, `cover`, `crds`, `crop`, `crosstab`, `delaunay`, `densify`, `density`, `diff`, `direction`, `disagg`, `distance`, `divide`, `dots`, `elongate`, `erase`, `expanse`, `extend`, `extract`, `flip`, `focal`, `freq`, `furdist`, `gaps`, `geoloc`, `geom`, `hist`, `hull`, `identical`, `ifel`, `image`, `impose`, `inext`, `init`, `inset`, `interpolate`, `intersect`, `k_means`, `lapp`, `levels`, `lines`, `mask`, `match`, `mean`, `median`, `mem_info`, `merge`, `meta`, `metags`, `minmax`, `modal`, `mosaic`, `nany`, `nearby`, `nearest`, `net_edges`, `net_nodes`, `nseg`, `pairs`, `panel`, `patches`, `perim`, `persp`, `pitfiller`, `pitfinder`, `plot`, `points`, `polys`, `prcomp`, `predict`, `princomp`, `project`, `quantile`, `query`, `rapp`, `rasterize`, `rectify`, `regress`, `relate`, `resample`, `rescale`, `rev`, `roll`, `rotate`, `round`, `sapp`, `scale`, `scale_linear`, `segregate`, `shade`, `shift`, `sieve`, `snap`, `sort`, `spin`, `split`, `stdev`, `stretch`, `subset`, `subst`, `summary`, `symdif`, `tapp`, `terrain`, `text`, `thin`, `thresh`, `tighten`, `tile_apply`, `trans`, `trim`, `union`, `unique`, `update`, `values`, `viewshed`, `voronoi`, `watershed`, `width`, `xapp`, `zonal`, `zoom`.
 
+## Replacing values
+
+| R | Python |
+|---|---|
+| `r[r > 10] <- NA` | `r[r > 10] = float("nan")` |
+| `r[5] <- 1`; `r[2, 3] <- 1` | `r[4] = 1`; `r[1, 2] = 1` |
+| `r[c(1, 3)] <- 1` | `r = r.set_values(1, cells=[0, 2])` |
+| `r$name <- x`; `r[["name"]] <- x` | `r["name"] = x` |
+| `r[[1]] <- x` | `r[[0]] = x` |
+| `v$name <- x` | `v["name"] = x` |
+| `autocor(v$name, w)` | `v.autocor("name", w)` |
+
 ## Models
 
 `r.predict(model)` uses `model.predict(data)`, as in scikit-learn, where `data` is

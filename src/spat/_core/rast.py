@@ -139,13 +139,13 @@ def rast(
     x: Any = None,
     *,
     subds: Optional[Union[int, str]] = None,
-    nrows: int = 180,
-    ncols: int = 360,
+    nrows: Optional[int] = None,
+    ncols: Optional[int] = None,
     nlyrs: Optional[int] = None,
-    xmin: float = -180.0,
-    xmax: float = 180.0,
-    ymin: float = -90.0,
-    ymax: float = 90.0,
+    xmin: Optional[float] = None,
+    xmax: Optional[float] = None,
+    ymin: Optional[float] = None,
+    ymax: Optional[float] = None,
     crs: Optional[str] = None,
     extent: Any = None,
     resolution: Optional[Union[float, Sequence[float]]] = None,
@@ -167,8 +167,9 @@ def rast(
     """
     Create a :class:`SpatRaster`, like R ``terra::rast()``.
 
-    **From dimensions** (no positional *x*): same defaults as R ``rast()`` for
-    a global lon/lat grid when CRS is omitted.
+    **From dimensions** (no positional *x*): same defaults as R ``rast()``: a
+    global lon/lat grid with 180 rows (*nrows*) and 360 columns (*ncols*); that is,
+    *xmin* = -180, *xmax* = 180, *ymin* = -90, and *ymax* = 90.
 
     **From a file path** (``x`` is ``str``): open with GDAL.  Use *subds* to
     select a subdataset by 0-based index or name (e.g. ``subds='t2m'``).
@@ -188,8 +189,9 @@ def rast(
     R ``c(r1, r2, r3)``. All inputs must share the same geometry.
 
     **From** :class:`SpatRaster`: an empty raster with the same geometry. It
-    has the same number of layers, unless *nlyrs* is used. Use *vals* and
-    *names* to set the values and names. Use ``r.copy()`` to make a copy.
+    has the same number of layers, unless *nlyrs* is used. You can also change
+    the geometry with *extent* (or *xmin*, *xmax*, *ymin*, *ymax*), *nrows*, *ncols*,
+    *resolution* and *crs*. Use *vals* and *names* to set the values and names. Use ``r.copy()`` to make a copy.
 
     **From** :class:`SpatExtent`: use extent as bounding box for a new empty raster.
 
@@ -215,12 +217,31 @@ def rast(
     # --- SpatRaster: a template ---
     if isinstance(x, SpatRaster):
         nl = x.nlyr() if nlyrs is None else int(round(nlyrs))
+        if nl < 1:
+            raise ValueError("rast: nrows, ncols, nlyrs must be >= 1")
         r = messages(x.geometry(nl, False, True, False, False), "rast")
         if nl != x.nlyr():
             r.names = ["lyr.1"] if nl == 1 else [f"lyr.{i + 1}" for i in range(nl)]
         if extent is not None:
             from .extent import ext
-            r.extent = ext(extent)
+            e = ext(extent).vector
+        else:
+            e = r.extent.vector
+        e = [float(b if a is None else a) for a, b in zip((xmin, xmax, ymin, ymax), e)]
+        if e[0] >= e[1] or e[2] >= e[3]:
+            raise ValueError("rast: invalid extent")
+        if nrows is not None or ncols is not None:
+            if resolution is not None:
+                raise ValueError("rast: use either nrows and ncols, or resolution")
+            nrc = [int(round(b if a is None else a)) for a, b in
+                   ((nrows, x.nrow()), (ncols, x.ncol()))]
+            if min(nrc) < 1:
+                raise ValueError("rast: nrows, ncols, nlyrs must be >= 1")
+            g = messages(SpatRaster([*nrc, nl], e, r.get_crs("wkt")), "rast")
+            g.names = list(r.names)
+            r = g
+        elif e != list(r.extent.vector):
+            r.extent = SpatExtent(*e)
         if crs is not None:
             r.set_crs(character_crs(crs, "rast"))
         if resolution is not None:
@@ -234,6 +255,12 @@ def rast(
         return r
     if nlyrs is None:
         nlyrs = 1
+    nrows = 180 if nrows is None else nrows
+    ncols = 360 if ncols is None else ncols
+    xmin = -180.0 if xmin is None else xmin
+    xmax = 180.0 if xmax is None else xmax
+    ymin = -90.0 if ymin is None else ymin
+    ymax = 90.0 if ymax is None else ymax
 
     # --- From file path(s) ---
     if isinstance(x, str):
@@ -262,7 +289,10 @@ def rast(
 
     # --- From 2-D matrix (R rast(matrix)) ---
     if _is_matrix_like(x):
-        return _rast_from_matrix(x, crs=crs, extent=extent)
+        r = _rast_from_matrix(x, crs=crs, extent=extent)
+        if names is not None:
+            r.setNames([names] if isinstance(names, str) else [str(i) for i in names], True)
+        return r
 
     # --- SpatExtent ---
     if isinstance(x, SpatExtent):

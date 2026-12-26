@@ -113,14 +113,25 @@ def public(raw: type) -> Callable[[type], type]:
 
 
 def unwrap(x: Any) -> Any:
-    """Replace public objects by the C++ object that they hold."""
+    """Replace public objects by the C++ object that they hold; and paths by strings."""
     if isinstance(x, SpatObject):
         return x._ptr
-    if type(x) in (list, tuple) and any(isinstance(i, (SpatObject, list, tuple)) for i in x):
+    if isinstance(x, os.PathLike):
+        return os.fspath(x)
+    if type(x) in (list, tuple) and any(
+        isinstance(i, (SpatObject, list, tuple, os.PathLike)) for i in x
+    ):
         return type(x)(unwrap(i) for i in x)
     if type(x) is dict and any(isinstance(i, SpatObject) for i in x.values()):
         return {k: unwrap(v) for k, v in x.items()}
     return x
+
+
+def _paths(args: tuple, kwargs: dict) -> tuple:
+    """Replace paths by strings"""
+    def path(x):
+        return os.fspath(x) if isinstance(x, os.PathLike) else x
+    return tuple(path(a) for a in args), {k: path(v) for k, v in kwargs.items()}
 
 
 def wrap(x: Any) -> Any:
@@ -190,6 +201,7 @@ def _add_wopt(m: Callable, fn: Callable) -> Callable:
     def w(self, *args, wopt=None, **kwargs):
         if wopt is not None and not isinstance(wopt, dict):
             raise TypeError("wopt must be a dict")
+        args, kwargs = _paths(args, kwargs)
         if not wopt and len(args) + len(kwargs) == 0:
             return m(self)
         pars = sig.bind_partial(self, *args, **kwargs).arguments
@@ -278,6 +290,7 @@ def plain(fn: F) -> F:
     """
     @functools.wraps(fn)
     def m(self, *args, **kwargs):
+        args, kwargs = _paths(args, kwargs)
         return fn(self, *args, **kwargs)
 
     m = _add_wopt(m, fn)

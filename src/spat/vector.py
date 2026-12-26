@@ -20,6 +20,7 @@ from ._core import (
     relate as _relate,
     sample as _sample,
     spatvec as _spatvec,
+    stats as _stats,
     subset as _subset,
     tessellate as _tessellate,
     values as _values,
@@ -98,6 +99,7 @@ class SpatVector(SpatObject):
         "coordinates are in km. It is 0 for longitude/latitude, and NaN if it is not known."))
     sources = prop(_vector._sources, doc='The file name (and the name of the layer); "" if there is none.')
     datatype = prop(lambda x: list(x.df.get_datatypes()), doc="The data type of the attributes.")
+    autocor = method(_stats._autocor_vect)
     names = prop(_names.names, _names._cpp_set_vect_names, doc="The names of the attributes.")
     set_names = method(_names._set_names_vect)
 

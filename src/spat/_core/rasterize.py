@@ -18,15 +18,40 @@ def _opt() -> SpatOptions:
     return SpatOptions()
 
 
-_RASTERIZE_FUNS = {"first", "last", "pa", "sum", "mean", "count", "min", "max", "prod"}
+_POINT_FUNS = {"first", "last", "pa", "sum", "mean", "count", "min", "max", "prod", "modal"}
+_VECTOR_FUNS = {"", "first", "last", "sum", "mean", "count", "min", "max"}
 
 
-def _normalize_rasterize_fun(fun: Optional[Union[str, Callable]]) -> str:
+def _named_function(fun: Callable) -> Optional[str]:
+    """The name of the C++ function that does the same thing, if there is one."""
+    fun = getattr(fun, "fun", fun)  # Callback
+    for name, funs in {
+        "sum": (sum, np.sum), "mean": (np.mean,), "min": (min, np.min, np.amin),
+        "max": (max, np.max, np.amax), "count": (len, np.size), "prod": (np.prod,),
+    }.items():
+        if any(fun is i for i in funs):
+            return name
+    return None
+
+
+def _rasterize_fun(fun: Optional[Union[str, Callable]], points: bool) -> Union[str, Callable]:
+    """The name of a function; or, for points, a function."""
     if fun is None:
-        return "last"
-    if isinstance(fun, str):
-        return fun.lower()
-    return getattr(fun, "__name__", "last")
+        return "last" if points else ""
+    if callable(fun):
+        name = _named_function(fun)
+        if name is None:
+            if points:
+                return fun
+            raise ValueError(
+                "rasterize: with lines and polygons, fun must be 'first', 'last', 'min', 'max', "
+                "'mean', 'count', or 'sum'")
+        fun = name
+    fun = str(fun).lower()
+    if fun not in (_POINT_FUNS if points else _VECTOR_FUNS):
+        known = ", ".join(repr(i) for i in sorted((_POINT_FUNS if points else _VECTOR_FUNS) - {""}))
+        raise ValueError(f"rasterize: fun must be one of {known}; not {fun!r}")
+    return fun
 
 
 def _is_na_scalar(val: Any) -> bool:
@@ -128,9 +153,11 @@ def rasterize(
         Attribute column to use as cell values, a numeric constant, or
         ``""`` (presence = 1).
     fun : str or callable, optional
-        Aggregation function for overlapping cells.  Built-ins: ``"first"``,
-        ``"last"``, ``"sum"``, ``"mean"``, ``"count"``, ``"min"``, ``"max"``,
-        ``"pa"`` (presence/absence).
+        What to do if there are multiple geometries in a cell: ``"first"``, ``"last"``
+        (the default), ``"sum"``, ``"mean"``, ``"count"``, ``"min"``, or ``"max"``.
+        For points it can also be ``"pa"`` (presence/absence), ``"prod"``, ``"modal"``,
+        or a function that takes an array with the values of the points in a cell,
+        and returns a single number.
     background : float
         Value for cells not covered by any feature.
     touches : bool
@@ -200,7 +227,7 @@ def rasterize(
 
     if "points" in geom_type.lower():
         xy = np.array(x.coordinates(), dtype=float)[:2].T
-        fun_str = _normalize_rasterize_fun(fun)
+        fun_str = _rasterize_fun(fun, True)
         values_arr = _point_rasterize_values(x, field, fun_str, len(xy))
         return _rasterize_points_xy(
             xy, values_arr, y, fun_str, background, update, na_rm, filename, overwrite
@@ -210,11 +237,11 @@ def rasterize(
     # touches, fun, weights, update, minmax, opt) — see R/rasterize.R
     values_vec: List[float] = [1.0]
     field_str = ""
-    fun_str = ""
+    fun_str = _rasterize_fun(fun, False)
 
     if cover and "polygons" in geom_type.lower():
         # R: rasterize(..., "", 1, background, touches, "", TRUE, FALSE, TRUE, opt)
-        pass
+        fun_str = ""
     else:
         if isinstance(field, (int, float)) and not isinstance(field, bool):
             values_vec = [float(field)]
@@ -239,23 +266,50 @@ def rasterize(
 
                     x = _subset_vect(x, mask.tolist())
 
-        if fun is not None:
-            fun_str = fun if isinstance(fun, str) else getattr(fun, "__name__", "last")
-
     opt = spatoptions(filename, overwrite)
-    xc = y.rasterize(
-        x,
-        field_str,
-        values_vec,
-        float(background),
-        touches,
-        fun_str,
-        cover,
-        update,
-        True,
-        opt,
-    )
-    return messages(xc, "rasterize")
+    if fun_str == "count":
+        fun_str, field_str, values_vec = "sum", "", [1.0]
+    elif fun_str in ("first", "last", "min", "max"):
+        # the value of the last geometry is used
+        order = None
+        if fun_str == "first":
+            order = np.arange(x.nrow())[::-1]
+        elif field_str and fun_str in ("min", "max"):
+            from ._helpers import _get_spat_df
+
+            col = pd.Series(_get_spat_df(x.df)[field_str].to_numpy())
+            order = col.sort_values(
+                ascending=fun_str == "max", kind="stable", na_position="last").index.to_numpy()
+        if order is not None:
+            from .subset import _subset_vect
+
+            x = _subset_vect(x, [int(i) for i in order])
+        fun_str = ""
+
+    def ras(fld, val, bg, fun, upd, op):
+        out = y.rasterize(x, fld, val, bg, touches, fun, cover, upd, True, op)
+        return messages(out, "rasterize")
+
+    nan = float("nan")
+    if fun_str in ("sum", "mean"):
+        from .arith import not_na
+        from .math import ifel
+
+        # sums are zero where there are no geometries
+        n = ras("", [1.0], nan, "", False, SpatOptions())
+        out = ras(field_str, values_vec, nan, "sum", False, SpatOptions())
+        if fun_str == "mean":
+            from .arith import _rast_arith_rast
+
+            count = ras("", [1.0], nan, "sum", False, SpatOptions())
+            out = messages(_rast_arith_rast(out, count, "/"), "rasterize")
+        fill = y if update and y.hasValues else float(background)
+        out = messages(ifel(not_na(n), out, fill,
+                            filename=filename, overwrite=overwrite), "rasterize")
+        if field_str and out.nlyr() == 1:
+            out.setNames([field_str], True)
+        return out
+    return ras(field_str, values_vec, float(background), fun_str, update, opt)
 
 
 def _rasterize_points_xy(
@@ -269,11 +323,10 @@ def _rasterize_points_xy(
     filename: str,
     overwrite: bool,
 ) -> SpatRaster:
-    fun_str = "last"
-    if fun is not None:
-        fun_str = fun if isinstance(fun, str) else getattr(fun, "__name__", "last")
-    if fun_str not in _RASTERIZE_FUNS:
-        fun_str = "last"
+    fun_str = _rasterize_fun(fun, True)
+    if callable(fun_str):
+        return _rasterize_points_fun(
+            xy, values, template, fun_str, background, update, na_rm, filename, overwrite)
     opt = spatoptions(filename if not update else "", True if not update else overwrite)
     xc = template.rasterizePointsXY(
         xy[:, 0].tolist(), xy[:, 1].tolist(),
@@ -284,6 +337,30 @@ def _rasterize_points_xy(
         from .generics import cover as rast_cover
         result = rast_cover(result, template, filename=filename, overwrite=overwrite)
     return result
+
+
+def _rasterize_points_fun(xy, values, template, fun, background, update, na_rm, filename, overwrite):
+    """Rasterize points with a Python function"""
+    import pandas as pd
+
+    from .rast import rast
+
+    cell = np.asarray(template.cellFromXY(xy[:, 0].tolist(), xy[:, 1].tolist(), float("nan")))
+    keep = ~np.isnan(cell)
+    if na_rm:
+        keep &= ~np.isnan(values)
+    v = np.full(int(template.ncell()), float(background))
+    groups = pd.Series(values[keep]).groupby(cell[keep].astype(np.int64))
+    for i, g in groups:
+        v[i] = float(fun(g.to_numpy()))
+    out = rast(template, nlyrs=1, vals=v)
+    if update and template.hasValues:
+        from .generics import cover as rast_cover
+        return rast_cover(out, template, filename=filename, overwrite=overwrite)
+    if filename:
+        from .write import _write_raster
+        return _write_raster(out, filename, overwrite=overwrite)
+    return out
 
 
 # ---------------------------------------------------------------------------

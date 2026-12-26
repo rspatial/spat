@@ -2,7 +2,7 @@
 focal.py — focal (moving-window) statistics and focal matrices.
 """
 from __future__ import annotations
-from typing import Callable, List, Union
+from typing import Callable, List, Sequence, Union
 import warnings
 
 import numpy as np
@@ -21,82 +21,63 @@ def _opt() -> SpatOptions:
 # ---------------------------------------------------------------------------
 
 def focal_mat(
+    x: Union[SpatRaster, float, Sequence[float]],
+    d: Union[float, Sequence[float]],
     type: str = "circle",
-    r: Union[float, List[float]] = 1,
-    lp: float = 2.0,
+    fill_na: bool = False,
 ) -> np.ndarray:
     """
-    Create a focal weight matrix.
+    Make a matrix with weights for :meth:`SpatRaster.focal`. The sum of the weights is 1.
 
     Parameters
     ----------
+    x : SpatRaster, or one or two numbers
+        A raster; or its resolution.
+    d : float, or two floats
+        The size, in the units of the coordinates of *x*. For ``"circle"``: the
+        radius. For ``"Gauss"``: sigma, and optionally the radius (the default is
+        three times sigma). For ``"rectangle"``: the radius (half of the width) in
+        the x and y direction.
     type : str
-        One of ``"circle"``, ``"square"``, ``"rectangle"``, ``"Gauss"``,
-        ``"band"``.
-    r : float or list of float
-        Radius or size parameters (interpretation depends on *type*).
-    lp : float
-        Exponent for ``"band"`` type.
+        ``"circle"``, ``"Gauss"`` or ``"rectangle"``.
+    fill_na : bool
+        For ``"circle"``: use NaN instead of zero for the cells outside of the circle?
 
     Returns
     -------
-    numpy.ndarray  (dtype float64, NaN = outside window)
+    numpy.ndarray
     """
-    if isinstance(r, (int, float)):
-        r = [float(r)]
+    if isinstance(x, SpatRaster):
+        rx, ry = (float(i) for i in x.res())
     else:
-        r = [float(v) for v in r]
+        rx, ry = np.resize(np.asarray(x, dtype=float), 2)
+    d = [float(i) for i in np.atleast_1d(d)]
+    kind = type.lower()
+    if kind not in ("circle", "gauss", "rectangle"):
+        raise ValueError("focal_mat: type must be 'circle', 'Gauss' or 'rectangle'")
+    if len(d) not in (1, 2):
+        raise ValueError("focal_mat: d must be one or two numbers")
 
-    t = type.lower()
-    if t in ("circle", "disc"):
-        rad = r[0]
-        size = int(2 * rad + 1)
-        arr = np.full((size, size), float("nan"))
-        cx, cy = rad, rad
-        for i in range(size):
-            for j in range(size):
-                if (i - cx) ** 2 + (j - cy) ** 2 <= rad ** 2:
-                    arr[i, j] = 1.0
-        return arr
-    elif t == "square":
-        s = int(r[0])
-        if s % 2 == 0:
-            s += 1
-        return np.ones((s, s), dtype=float)
-    elif t == "rectangle":
-        if len(r) < 2:
-            r = [r[0], r[0]]
-        nr_, nc_ = int(r[0]), int(r[1])
-        if nr_ % 2 == 0:
-            nr_ += 1
-        if nc_ % 2 == 0:
-            nc_ += 1
-        return np.ones((nr_, nc_), dtype=float)
-    elif t in ("gauss", "gaussian"):
-        sigma = r[0]
-        s = int(2 * np.ceil(3 * sigma) + 1)
-        if s % 2 == 0:
-            s += 1
-        c = s // 2
-        arr = np.zeros((s, s), dtype=float)
-        for i in range(s):
-            for j in range(s):
-                arr[i, j] = np.exp(-((i - c) ** 2 + (j - c) ** 2) / (2 * sigma ** 2))
-        return arr / arr.sum()
-    elif t == "band":
-        min_d = r[0] if len(r) > 0 else 0
-        max_d = r[1] if len(r) > 1 else r[0]
-        s = int(2 * max_d + 1)
-        arr = np.full((s, s), float("nan"))
-        c = s // 2
-        for i in range(s):
-            for j in range(s):
-                d = np.sqrt((i - c) ** 2 + (j - c) ** 2)
-                if min_d <= d <= max_d:
-                    arr[i, j] = 1.0
-        return arr
+    if kind == "circle":
+        size = (d[0], d[0])
+    elif kind == "gauss":
+        size = (d[-1], d[-1]) if len(d) == 2 else (3 * d[0], 3 * d[0])
     else:
-        raise ValueError(f"Unknown focal matrix type: {type!r}")
+        size = (d[0], d[-1])
+    # number of cells on each side of the central cell
+    nx, ny = int(np.floor(size[0] / rx)), int(np.floor(size[1] / ry))
+    dx, dy = np.meshgrid(np.arange(-nx, nx + 1) * rx, np.arange(-ny, ny + 1) * ry)
+
+    if kind == "circle":
+        m = (np.sqrt(dx**2 + dy**2) <= d[0]).astype(float)
+    elif kind == "gauss":
+        m = np.exp(-(dx**2 + dy**2) / (2 * d[0] ** 2))
+    else:
+        m = np.ones(dx.shape)
+    m = m / m.sum()
+    if fill_na and kind == "circle":
+        m[m <= 0] = np.nan
+    return m
 
 
 # ---------------------------------------------------------------------------

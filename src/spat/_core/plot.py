@@ -348,8 +348,10 @@ def _interval_image(
     else:
         cols = list(palette) + [palette[-1]] * (n_bins - len(palette))
 
+    # cells with a value outside of the breaks are not drawn; the last interval
+    # includes its upper limit
     bin_idx = np.digitize(arr, breaks[:-1]) - 1
-    bin_idx = np.clip(bin_idx, 0, n_bins - 1)
+    bin_idx[arr > breaks[-1]] = -1
 
     rgba = np.zeros((*arr.shape, 4), dtype=np.float64)
     for i, c in enumerate(cols):
@@ -594,11 +596,8 @@ def _infer_type(r: SpatRaster, lyr: int) -> str:
     Decide the plot type for layer *lyr* (0-based), mirroring R's auto-detection.
 
     Returns one of ``"continuous"``, ``"factor"``, ``"colortable"``,
-    ``"depends"``, or ``"rgb"``.
+    or ``"depends"``.
     """
-    rgb = r.getRGB()
-    if rgb and lyr in rgb:
-        return "rgb"
     vt = r.valueType(False)
     has_cats = r.hasCategories()
     has_col = r.hasColors()
@@ -660,11 +659,12 @@ def _plot_one_layer(
     # Resolve default breaks for ``type="interval"`` so an empty ``breaks=``
     # doesn't fall through both branches and produce an empty plot. R
     # ``terra::plot`` similarly auto-derives breaks for ``type="interval"``.
-    if type == "interval" and breaks is None:
+    if type == "interval" and (breaks is None or np.ndim(breaks) == 0):
         valid = arr[np.isfinite(arr)]
+        n_bins = 5 if breaks is None else max(1, int(breaks))
+        breaks = None
         if valid.size > 0:
             lo, hi = float(np.nanmin(valid)), float(np.nanmax(valid))
-            n_bins = 5
             breaks = (
                 np.linspace(lo, hi, n_bins + 1)
                 if hi > lo
@@ -707,7 +707,7 @@ def _plot_one_layer(
         ax.imshow(rgba, extent=ext_v, origin="upper",
                   interpolation=interp, aspect=asp, alpha=alpha)
         if legend:
-            str_labels = [str(v) for v in lv_used]
+            str_labels = [f"{v:.10g}" for v in lv_used]
             _add_class_legend(ax, str_labels, fill_cols, title=title)
 
     elif type == "factor":
@@ -715,13 +715,16 @@ def _plot_one_layer(
         cats_obj = cats_list[lyr] if cats_list else None
         coltabs = r.getColors()
         coltab_obj = coltabs[lyr] if coltabs and r.hasColors()[lyr] else None
-        if cats_obj is not None:
+        if cats_obj is not None and _cats_to_dict(cats_obj)[0]:
             rgba, leg_labels, fill_cols = _factor_image(
                 arr, cats_obj, coltab_obj, palette
             )
         else:
             rgba, lv_used, fill_cols = _classes_image(arr, palette)
-            leg_labels = [str(v) for v in lv_used]
+            if r.valueType(False)[lyr] == 3:
+                leg_labels = [str(bool(v)) for v in lv_used]
+            else:
+                leg_labels = [f"{v:.10g}" for v in lv_used]
         asp = _setup_axes(ax, ext_v, axes, lonlat)
         ax.imshow(rgba, extent=ext_v, origin="upper",
                   interpolation=interp, aspect=asp, alpha=alpha)
@@ -820,9 +823,11 @@ def plot(
 
     Args:
         r: SpatRaster or SpatVector to plot.
-        y: Layer selector.  Can be:
+        y: The layers, or the attributes (of a SpatVector), to plot.  Can be:
 
-            * ``None`` — plot all layers (up to ``maxnl``).
+            * ``None`` — plot all layers (up to ``maxnl``); or a single image if the
+              raster has RGB layers (see ``set_rgb``). For a SpatVector: only draw the
+              geometries.
             * ``int`` — 0-based layer index (Python convention; ``-1`` is last).
             * ``list[int]`` — multiple 0-based layer indices.
             * ``str`` or ``list[str]`` — layer name(s).
@@ -832,16 +837,18 @@ def plot(
             terrain palette.
         type: Plot type.  One of ``"continuous"``, ``"classes"``,
             ``"factor"``, ``"interval"``, ``"colortable"``, ``"rgb"``.
-            If None, the type is inferred from the data.
+            If None, the type is inferred from the data. For a SpatVector it can be
+            ``"continuous"``, ``"classes"`` or ``"interval"``.
         legend: If True (default), draw a legend or colourbar.
         axes: If True (default), draw coordinate axis ticks and labels.
         zlim: ``(vmin, vmax)`` display range for continuous data.  ``None``
             elements are derived from the data.
         clamp: If True, values outside *zlim* are clamped to the range
             endpoints rather than shown as NA.
-        levels: Explicit numeric values to use as class levels.
-        breaks: Cut-point values for interval classification.  When supplied,
-            *type* is automatically set to ``"interval"``.
+        levels: The values to use as classes, in the order of the legend.
+        breaks: Cut-point values for interval classification; or the number of
+            intervals.  When supplied, *type* is automatically set to
+            ``"interval"``. Values outside of the breaks are shown as NA.
         na_color: Colour for NA cells.  Use ``None`` to make them
             transparent.
         alpha: Overall opacity for the raster image (0–1).
@@ -870,9 +877,17 @@ def plot(
             r,
             y=y,
             col=col,
+            type=type,
+            zlim=zlim,
+            clamp=clamp,
+            levels=levels,
+            breaks=breaks,
+            na_color=na_color,
             legend=legend,
             axes=axes,
             alpha=alpha,
+            nc=nc,
+            nr=nr,
             main=main,
             ax=ax,
             figsize=figsize,
@@ -885,6 +900,21 @@ def plot(
     nl_total = r.nlyr()
     from .names import _cpp_layer_names
     lyr_names = _cpp_layer_names(r)
+
+    # ── a single image for RGB layers ─────────────────────────────────────────
+    if y is None and (
+        type == "rgb" or (type is None and col is None and breaks is None and r.getRGB())
+    ):
+        if ax is None:
+            _, ax = plt.subplots(1, 1, figsize=figsize or (6, 5), **kwargs)
+        _plot_one_layer(
+            r, 0, ax, [], "rgb",
+            zlim=zlim, clamp=clamp, breaks=None, levels=None, legend=False,
+            na_color=na_color, axes=axes,
+            title=(main[0] if isinstance(main, (list, tuple)) else main) or "",
+            max_cell=maxcell, alpha=alpha, smooth=smooth,
+        )
+        return ax
 
     # ── resolve layer selection (0-based) ────────────────────────────────────
     if y is None:
@@ -1154,7 +1184,8 @@ def _translate_kwargs(
         cex = out.pop("_cex", out.pop("cex", None))
         if cex is not None:
             base = out.pop("s", 36)
-            out["s"] = float(cex) * float(base)
+            s = np.asarray(cex, dtype=float) * float(base)
+            out["s"] = s if s.ndim else float(s)
         # Translate numeric pch codes.
         marker = out.get("marker")
         if isinstance(marker, (int, float)):
@@ -1162,41 +1193,114 @@ def _translate_kwargs(
     return out
 
 
-def _iter_geom_parts(v: SpatVector):
-    """Yield (geom_id, part_id, xs, ys) for each ring of *v*.
-
-    Resilient to the variable column layout of ``SpatVector.get_geometry()``:
-    points are 4-column (geom, part, x, y), lines also 4-column, polygons add
-    a fifth ``hole`` column. Multi-part geometries are split by (geom, part).
+def _iter_rings(v: SpatVector):
     """
-    raw = list(v.get_geometry())
-    if not raw:
-        return
-    n_cols = len(raw)
+    Yield (geom_id, part_id, hole_id, xs, ys) for each part of *v*. The holes of a
+    polygon are separate parts, with hole_id > 0. geom_id is 1-based.
+    """
+    raw = [np.asarray(i) for i in v.get_geometry()]
     # Columns are [geom, part, x, y, hole][:n_cols] (see spatvec.geom()).
-    # We always need x and y at positions 2 and 3.
-    if n_cols < 4:
+    if len(raw) < 4 or raw[2].size == 0:
         return
-    geom_col = np.asarray(raw[0])
-    part_col = np.asarray(raw[1])
-    x_col = np.asarray(raw[2])
-    y_col = np.asarray(raw[3])
-    if x_col.size == 0:
-        return
-    # Split by (geom, part) preserving order.
-    keys = np.column_stack([geom_col, part_col])
-    # Find boundaries where (geom, part) changes from row to row.
-    if keys.shape[0] == 1:
-        yield (int(geom_col[0]), int(part_col[0]),
-               x_col, y_col)
-        return
+    keys = [raw[0], raw[1]]
+    keys.append(raw[4] if len(raw) > 4 else np.zeros(raw[0].size))
+    keys = np.column_stack(keys)
     diff = np.any(keys[1:] != keys[:-1], axis=1)
-    boundaries = np.flatnonzero(diff) + 1
-    starts = np.concatenate([[0], boundaries])
-    ends = np.concatenate([boundaries, [keys.shape[0]]])
+    starts = np.concatenate([[0], np.flatnonzero(diff) + 1])
+    ends = np.concatenate([starts[1:], [keys.shape[0]]])
     for s, e in zip(starts, ends):
-        yield (int(geom_col[s]), int(part_col[s]),
-               x_col[s:e], y_col[s:e])
+        yield (*(int(i) for i in keys[s]), raw[2][s:e], raw[3][s:e])
+
+
+def _polygon_paths(v: SpatVector):
+    """Yield (geom_id, matplotlib Path) for each polygon geometry, with its holes."""
+    from itertools import groupby
+    from matplotlib.path import Path
+
+    for gid, rings in groupby(_iter_rings(v), key=lambda i: i[0]):
+        verts, codes = [], []
+        for _, _, hole, xs, ys in rings:
+            if xs.size < 3 or not np.isfinite(xs).all():
+                continue
+            xy = np.column_stack([xs, ys])
+            if (xy[0] != xy[-1]).any():
+                xy = np.vstack([xy, xy[:1]])
+            # The direction of a hole must be the opposite of that of the polygon
+            x0, y0 = (xy - xy[0]).T
+            clockwise = np.sum(x0[:-1] * y0[1:] - x0[1:] * y0[:-1]) < 0
+            if clockwise != (hole > 0):
+                xy = xy[::-1]
+            code = np.full(len(xy), Path.LINETO)
+            code[0], code[-1] = Path.MOVETO, Path.CLOSEPOLY
+            verts.append(xy)
+            codes.append(code)
+        if verts:
+            yield gid, Path(np.vstack(verts), np.concatenate(codes))
+
+
+# arguments that can have a value for each geometry
+_BY_GEOM = ("color", "facecolor", "edgecolor", "linewidth", "linestyle", "alpha", "hatch")
+
+
+def _by_geom(kw: Dict[str, Any], n: int):
+    """
+    A function that returns the arguments for geometry *i* (0-based), using the ones in
+    *kw* that have a value for each geometry (these are recycled if necessary).
+    """
+    many = {}
+    one = {}
+    for k, v in kw.items():
+        is_rgb = isinstance(v, tuple) and len(v) in (3, 4) and all(
+            isinstance(i, (int, float, np.number)) for i in v)
+        is_dash = k == "linestyle" and isinstance(v, tuple)
+        if k in _BY_GEOM and hasattr(v, "__len__") and not isinstance(v, str) and not (
+            is_rgb and "color" in k or is_dash
+        ):
+            if len(v) == 0:
+                raise ValueError(f"{k} is empty")
+            many[k] = list(v)
+        else:
+            one[k] = v
+    return lambda i: {**one, **{k: v[i % len(v)] for k, v in many.items()}}
+
+
+def _draw_polygons(ax: Any, v: SpatVector, kw: Dict[str, Any]) -> None:
+    """Add the polygons to *ax*. *kw* are matplotlib arguments."""
+    from matplotlib.patches import PathPatch
+
+    label = kw.pop("label", None)
+    style = _by_geom(kw, v.nrow())
+    for gid, path in _polygon_paths(v):
+        ax.add_patch(PathPatch(path, label=label, **style(gid - 1)))
+        label = None
+
+
+def _draw_lines(ax: Any, v: SpatVector, kw: Dict[str, Any]) -> None:
+    """Add lines, or the boundaries of polygons, to *ax*"""
+    label = kw.pop("label", None)
+    style = _by_geom(kw, v.nrow())
+    close = v.type() == "polygons"
+    for gid, _, _, xs, ys in _iter_rings(v):
+        if close and (xs[0] != xs[-1] or ys[0] != ys[-1]):
+            xs, ys = np.append(xs, xs[0]), np.append(ys, ys[0])
+        ax.plot(xs, ys, label=label, **style(gid - 1))
+        label = None
+
+
+def _draw_points(ax: Any, v: SpatVector, kw: Dict[str, Any]) -> None:
+    raw = [np.asarray(i, dtype=float) for i in v.get_geometry()]
+    if len(raw) < 4 or raw[2].size == 0:
+        return
+    # one value for each point, that can be a part of a multi-point
+    i = raw[0].astype(int) - 1
+    for k in ("color", "facecolor", "edgecolor", "linewidth", "s", "alpha"):
+        x = kw.get(k)
+        if isinstance(x, (list, np.ndarray)) or (isinstance(x, tuple) and len(x) == v.nrow()
+                                                 and all(isinstance(j, str) for j in x)):
+            if len(x) == 0:
+                raise ValueError(f"{k} is empty")
+            kw[k] = [x[j % len(x)] for j in i]
+    ax.scatter(raw[2], raw[3], **kw)
 
 
 def _setup_vector_axes(
@@ -1227,80 +1331,110 @@ def _setup_vector_axes(
         ax.tick_params(labelsize=8)
 
 
-def _resolve_color_by_attr(
-    v: SpatVector,
-    y: Union[int, str, None],
+def _attribute_colors(
+    values: Any,
     palette: Optional[Union[List[str], str]],
-) -> Tuple[Optional[List[str]], Optional[List[str]], Optional[List[str]]]:
-    """Build per-feature colours when a SpatVector is to be coloured by attribute.
-
-    Returns a triple ``(face_colors, legend_labels, legend_colors)``. All
-    three are ``None`` when *y* is ``None`` (caller falls back to a single
-    default colour). Numeric attributes are binned into 10 equal-interval
-    classes; categorical attributes use one colour per unique value.
+    type: Optional[str] = None,
+    breaks: Any = None,
+    levels: Optional[Sequence[Any]] = None,
+    zlim: Any = None,
+    clamp: bool = False,
+    na_color: Optional[str] = None,
+) -> Tuple[List[str], Optional[Dict[str, Any]]]:
     """
-    if y is None:
-        return None, None, None
-    import matplotlib.colors as mc
+    A color for each feature, and the legend.
 
-    from .values import _vect_values
-    df = _vect_values(v)
-    cols = list(df.columns) if hasattr(df, "columns") else []
-    col_name = y if isinstance(y, str) else (cols[int(y)] if cols else None)
-    if col_name is None or col_name not in cols:
-        raise ValueError(f"plot: there is no attribute {y!r}")
-    values = df[col_name].tolist()
+    Numeric attributes are binned into (at most) 10 equal-interval classes by
+    default. Other attributes get one color for each unique value (sorted).
+    """
+    import matplotlib as mpl
+    import matplotlib.colors as mc
+    import pandas as pd
+
+    if type is None and breaks is not None:
+        type = "interval"
+    if type not in (None, "continuous", "classes", "interval"):
+        raise ValueError("plot: type must be 'continuous', 'classes' or 'interval'")
 
     if palette is None:
         pal = _default_palette(255)
+    elif isinstance(palette, str) and palette in mpl.colormaps:
+        pal = [mc.to_hex(mpl.colormaps[palette].resampled(255)(i)) for i in range(255)]
     elif isinstance(palette, str):
-        import matplotlib as mpl
-        cmap_obj = mpl.colormaps[palette].resampled(255)
-        pal = [mc.to_hex(cmap_obj(i)) for i in range(255)]
+        pal = [palette]
     else:
         pal = list(palette)
 
-    numeric_vals: List[float] = []
-    is_numeric = True
-    for v_ in values:
-        try:
-            numeric_vals.append(float(v_))
-        except (TypeError, ValueError):
-            is_numeric = False
-            break
+    def pick(n: int) -> List[str]:
+        if n > len(pal):
+            return [pal[i % len(pal)] for i in range(n)]
+        return [pal[i] for i in np.round(np.linspace(0, len(pal) - 1, n)).astype(int)]
 
-    if is_numeric:
-        arr = np.array(numeric_vals, dtype=float)
-        finite = arr[np.isfinite(arr)]
-        if finite.size == 0:
-            return None, None, None
-        n_bins = min(10, max(1, len(set(finite.tolist()))))
-        breaks = np.linspace(finite.min(), finite.max(), n_bins + 1)
-        idxs = np.clip(np.digitize(arr, breaks[:-1]) - 1, 0, n_bins - 1)
-        palette_idxs = np.round(np.linspace(0, len(pal) - 1, n_bins)).astype(int)
-        bin_colors = [pal[i] for i in palette_idxs]
-        face = [bin_colors[i] for i in idxs]
-        legend_labels = [
-            f"{breaks[i]:.4g} – {breaks[i+1]:.4g}" for i in range(n_bins)
-        ]
-        return face, legend_labels, bin_colors
+    na = "none" if na_color is None else na_color
+    values = pd.Series(values).reset_index(drop=True)
+    missing = values.isna().to_numpy()
+    numeric = pd.api.types.is_numeric_dtype(values) and not pd.api.types.is_bool_dtype(values)
+    if type is None:
+        type = "interval" if numeric else "classes"
+    elif type != "classes" and not numeric:
+        raise ValueError(f"plot: type={type!r} is only possible for numeric attributes")
+    if missing.all():
+        return [na] * len(values), None
 
-    cats = []
-    for v_ in values:
-        if v_ not in cats:
-            cats.append(v_)
-    palette_idxs = np.round(np.linspace(0, len(pal) - 1, len(cats))).astype(int)
-    cat_colors = [pal[i] for i in palette_idxs]
-    cat_to_color = {c: cat_colors[i] for i, c in enumerate(cats)}
-    face = [cat_to_color[v_] for v_ in values]
-    legend_labels = [str(c) for c in cats]
-    return face, legend_labels, cat_colors
+    if type == "classes":
+        if levels is None:
+            levels = values[~missing].unique().tolist()
+            try:
+                levels = sorted(levels)
+            except TypeError:
+                levels = sorted(levels, key=str)
+        else:
+            levels = list(levels)
+        cols = pick(len(levels))
+        lookup = dict(zip(levels, cols))
+        face = [na if m else lookup.get(v, na) for v, m in zip(values, missing)]
+        labels = [f"{i:.10g}" if isinstance(i, float) else str(i) for i in levels]
+        return face, {"labels": labels, "colors": cols}
+
+    x = values.to_numpy(dtype=float, na_value=np.nan)
+    ok = np.isfinite(x)
+    if not ok.any():
+        return [na] * len(values), None
+    lo, hi = float(x[ok].min()), float(x[ok].max())
+
+    if type == "continuous":
+        if zlim is not None:
+            lo, hi = (b if a is None else float(a) for a, b in zip(zlim, (lo, hi)))
+            if clamp:
+                x = np.clip(x, lo, hi)
+            else:
+                ok &= (x >= lo) & (x <= hi)
+        norm = mc.Normalize(lo, hi) if hi > lo else mc.Normalize(lo - 0.5, hi + 0.5)
+        cmap = mc.ListedColormap(pal)
+        face = [mc.to_hex(cmap(norm(v))) if i else na for v, i in zip(x, ok)]
+        return face, {"cmap": cmap, "norm": norm, "digits": _auto_digits(hi - lo)}
+
+    if breaks is None or np.ndim(breaks) == 0:
+        n = min(10, max(1, len(np.unique(x[ok])))) if breaks is None else max(1, int(breaks))
+        breaks = np.linspace(lo, hi, n + 1)
+    else:
+        breaks = np.sort(np.asarray(breaks, dtype=float))
+        if breaks.size < 2:
+            raise ValueError("plot: breaks must have at least two values")
+    n = len(breaks) - 1
+    # [a, b); but the last interval includes its upper limit
+    i = np.minimum(np.digitize(x, breaks) - 1, n)
+    i[x == breaks[-1]] = n - 1
+    ok &= (i >= 0) & (i < n)
+    cols = pick(n)
+    labels = [f"{breaks[j]:.4g} – {breaks[j + 1]:.4g}" for j in range(n)]
+    return [cols[j] if k else na for j, k in zip(i, ok)], {"labels": labels, "colors": cols}
 
 
 def _plot_spatvector(
     v: SpatVector,
     *,
-    y: Union[int, str, None],
+    y: Union[int, str, Sequence[Union[int, str]], None],
     col: Optional[Union[List[str], str]],
     legend: bool,
     axes: bool,
@@ -1308,105 +1442,108 @@ def _plot_spatvector(
     main: Optional[Union[str, List[str]]],
     ax: Optional[Any],
     figsize: Optional[Tuple[float, float]],
+    type: Optional[str] = None,
+    zlim: Any = None,
+    clamp: bool = False,
+    levels: Optional[Sequence[Any]] = None,
+    breaks: Any = None,
+    na_color: Optional[str] = None,
+    nc: Optional[int] = None,
+    nr: Optional[int] = None,
     **kwargs: Any,
 ) -> Any:
     """Draw a :class:`SpatVector` from scratch (R ``terra::plot.SpatVector``).
 
     Geometry-aware: points → scatter, lines → polylines, polygons → filled
     polygons. When *y* identifies an attribute column the features are
-    coloured by that attribute (numeric → equal-interval, otherwise →
-    categorical). Caller-supplied style kwargs (``edgecolor``, ``linewidth``,
-    ``border``, ``lwd``, ``lty``, ``s``, ``cex``, ``pch`` ...) are applied
-    to the painter; per-feature fills come from *y* / *col*.
+    coloured by that attribute. Caller-supplied style kwargs (``edgecolor``,
+    ``linewidth``, ``border``, ``lwd``, ``lty``, ``s``, ``cex``, ``pch`` ...) are
+    applied to the painter; per-feature fills come from *y* / *col*.
     """
     import matplotlib.pyplot as plt
-    from matplotlib.patches import Polygon as _MplPolygon
 
-    if ax is None:
-        fig, ax_ = plt.subplots(1, 1, figsize=figsize or (6, 5))
-    else:
-        ax_ = ax
+    if isinstance(y, (list, tuple, np.ndarray)):
+        y = list(y)
+        if len(y) != 1:
+            nrows, ncols = _get_nrnc(nr, nc, len(y))
+            fig, out = plt.subplots(
+                nrows, ncols, figsize=figsize or (4 * ncols, 3.5 * nrows), squeeze=False)
+            titles = list(main) if isinstance(main, (list, tuple)) else [main] * len(y)
+            for i, ax_ in enumerate(out.flat):
+                if i >= len(y):
+                    ax_.set_visible(False)
+                    continue
+                _plot_spatvector(
+                    v, y=y[i], col=col, legend=legend, axes=axes, alpha=alpha,
+                    main=titles[i] if i < len(titles) and titles[i] else str(y[i]), ax=ax_,
+                    figsize=None, type=type, zlim=zlim, clamp=clamp, levels=levels,
+                    breaks=breaks, na_color=na_color, **kwargs)
+            fig.tight_layout()
+            return out
+        y = y[0]
 
     gtype = v.type()
-    face_colors, leg_labels, leg_colors = _resolve_color_by_attr(v, y, col)
-
-    if gtype == "points":
-        raw = list(v.get_geometry())
-        if raw and len(raw) >= 4 and len(raw[2]) > 0:
-            xs = np.asarray(raw[2], dtype=float)
-            ys = np.asarray(raw[3], dtype=float)
-            geom_ids = np.asarray(raw[0], dtype=int)
-            kw = _translate_kwargs(dict(kwargs), _R_TO_MPL_POINT, is_point=True)
-            kw.setdefault("alpha", alpha)
-            kw.setdefault("s", 20)
-            if face_colors is not None:
-                kw["c"] = [face_colors[g - 1] for g in geom_ids]
-                kw.pop("color", None)
-            else:
-                kw.setdefault("color", col if col is not None else "black")
-            ax_.scatter(xs, ys, **kw)
-
-    elif gtype == "lines":
-        kw_base = _translate_kwargs(dict(kwargs), _R_TO_MPL_LINE)
-        kw_base.setdefault("alpha", alpha)
-        kw_base.setdefault("linewidth", 1)
-        for gid, _pid, xs, ys in _iter_geom_parts(v):
-            if xs.size == 0:
-                continue
-            kw = dict(kw_base)
-            if face_colors is not None:
-                kw["color"] = face_colors[gid - 1]
-            elif col is not None:
-                kw["color"] = col[gid - 1] if isinstance(col, (list, tuple)) else col
-            else:
-                kw.setdefault("color", "black")
-            ax_.plot(xs, ys, **kw)
-
-    elif gtype == "polygons":
-        kw_base = _translate_kwargs(dict(kwargs), _R_TO_MPL_POLY)
-        kw_base.setdefault("edgecolor", "black")
-        kw_base.setdefault("linewidth", 0.5)
-        kw_base.setdefault("alpha", alpha)
-        # Resolve the fill colour. R's ``terra::plot.SpatVector`` overloads
-        # ``col``: with ``y`` it's a palette; without ``y`` a single string
-        # becomes the fill, and a list/tuple is interpreted per-feature.
-        # An explicit ``facecolor`` / ``border`` kwarg always wins.
-        user_face = kw_base.pop("facecolor", None)
-        if user_face is None and y is None and col is not None:
-            user_face = col  # str → single colour; list → per-feature
-        for gid, _pid, xs, ys in _iter_geom_parts(v):
-            if xs.size == 0:
-                continue
-            verts = np.column_stack([xs, ys])
-            if user_face is not None:
-                face = (
-                    user_face[gid - 1]
-                    if isinstance(user_face, (list, tuple))
-                    else user_face
-                )
-            elif face_colors is not None:
-                face = face_colors[gid - 1]
-            else:
-                face = "lightgrey"
-            ax_.add_patch(
-                _MplPolygon(verts, closed=True, facecolor=face, **kw_base)
-            )
-    else:
+    if gtype not in ("points", "lines", "polygons"):
         raise ValueError(f"plot: unsupported SpatVector type {gtype!r}")
 
-    _setup_vector_axes(ax_, v, axes)
+    colors, leg, name = None, None, ""
+    if y is not None:
+        from .values import _vect_values
 
-    if legend and leg_labels and leg_colors:
-        title_str = (
-            (main[0] if isinstance(main, (list, tuple)) else main) or
-            (str(y) if y is not None else "")
-        )
-        _add_class_legend(ax_, leg_labels, leg_colors, title=title_str)
-    elif main:
-        ax_.set_title(
-            main[0] if isinstance(main, (list, tuple)) else main, fontsize=9
-        )
-    return ax_
+        df = _vect_values(v)
+        cols = [] if df is None else list(df.columns)
+        if isinstance(y, str):
+            name = y if y in cols else None
+        else:
+            name = cols[int(y)] if -len(cols) <= int(y) < len(cols) else None
+        if name is None:
+            raise ValueError(f"plot: there is no attribute {y!r}")
+        values = df.iloc[:, cols.index(name)]
+        colors, leg = _attribute_colors(
+            values, col, type, breaks, levels, zlim, clamp, na_color)
+    elif col is not None:
+        colors = col
+
+    if ax is None:
+        _, ax = plt.subplots(1, 1, figsize=figsize or (6, 5))
+
+    if gtype == "points":
+        kw = _translate_kwargs(dict(kwargs), _R_TO_MPL_POINT, is_point=True)
+        kw.setdefault("alpha", alpha)
+        kw.setdefault("s", 20)
+        if y is not None:
+            kw.pop("color", None)
+        kw.setdefault("color", "black" if colors is None else colors)
+        _draw_points(ax, v, kw)
+    elif gtype == "lines":
+        kw = _translate_kwargs(dict(kwargs), _R_TO_MPL_LINE)
+        kw.setdefault("alpha", alpha)
+        kw.setdefault("linewidth", 1)
+        if colors is not None:
+            kw["color"] = colors
+        kw.setdefault("color", "black")
+        _draw_lines(ax, v, kw)
+    else:
+        # An explicit ``facecolor`` always wins.
+        kw = _translate_kwargs(dict(kwargs), _R_TO_MPL_POLY)
+        kw.setdefault("edgecolor", "black")
+        kw.setdefault("linewidth", 0.5)
+        kw.setdefault("alpha", alpha)
+        kw.setdefault("facecolor", "lightgrey" if colors is None else colors)
+        _draw_polygons(ax, v, kw)
+
+    _setup_vector_axes(ax, v, axes)
+
+    title = (main[0] if isinstance(main, (list, tuple)) else main) or ""
+    if legend and leg is not None:
+        if "labels" in leg:
+            _add_class_legend(ax, leg["labels"], leg["colors"], title=title or name)
+        else:
+            _add_continuous_legend(
+                ax, leg["cmap"], leg["norm"], digits=leg["digits"], title=title or name)
+    elif title:
+        ax.set_title(title, fontsize=9)
+    return ax
 
 
 def points(
@@ -1440,13 +1577,7 @@ def points(
             f"points: SpatVector is of type {x.type()!r}, expected 'points'"
         )
     ax_ = _resolve_overlay_axes(ax)
-    raw = list(x.get_geometry())
-    if not raw or len(raw) < 4 or len(raw[2]) == 0:
-        return ax_
-    xs = np.asarray(raw[2], dtype=float)
-    ys = np.asarray(raw[3], dtype=float)
-    plot_kw = _translate_kwargs(dict(kwargs), _R_TO_MPL_POINT, is_point=True)
-    ax_.scatter(xs, ys, **plot_kw)
+    _draw_points(ax_, x, _translate_kwargs(dict(kwargs), _R_TO_MPL_POINT, is_point=True))
     # ``scatter`` already updates the axes data limits, so autoscale_view()
     # extends the view to include the new points when the axes is fresh
     # (no-op when the user has explicitly fixed xlim / ylim, e.g. after
@@ -1477,6 +1608,8 @@ def lines(
     * ``lwd`` → ``linewidth``
     * ``lty`` → ``linestyle``
 
+    These can also be a list with a value for each geometry.
+
     Other ``**kwargs`` are forwarded to :meth:`matplotlib.axes.Axes.plot`.
     """
     _reject_layout_kwargs("lines", kwargs)
@@ -1490,20 +1623,7 @@ def lines(
             f"lines: SpatVector is of type {gtype!r}, expected 'lines' or 'polygons'"
         )
     ax_ = _resolve_overlay_axes(ax)
-    plot_kw = _translate_kwargs(dict(kwargs), _R_TO_MPL_LINE)
-    label_used = False
-    label = plot_kw.pop("label", None)
-    for _gid, _pid, xs, ys in _iter_geom_parts(x):
-        if xs.size == 0:
-            continue
-        if gtype == "polygons" and (xs[0] != xs[-1] or ys[0] != ys[-1]):
-            xs = np.append(xs, xs[0])
-            ys = np.append(ys, ys[0])
-        kw = dict(plot_kw)
-        if label is not None and not label_used:
-            kw["label"] = label
-            label_used = True
-        ax_.plot(xs, ys, **kw)
+    _draw_lines(ax_, x, _translate_kwargs(dict(kwargs), _R_TO_MPL_LINE))
     ax_.autoscale_view()
     return ax_
 
@@ -1528,39 +1648,28 @@ def polys(
     * ``lty``    → ``linestyle``
     * ``alpha``  → ``alpha``
 
+    These can also be a list with a value for each polygon.
+
     Pass ``facecolor='none'`` (or ``col='none'``) for outlines only. Other
-    ``**kwargs`` are forwarded to :class:`matplotlib.patches.Polygon`.
+    ``**kwargs`` are forwarded to :class:`matplotlib.patches.PathPatch`.
     """
     _reject_layout_kwargs("polys", kwargs)
     if x.type() != "polygons":
         raise ValueError(
             f"polys: SpatVector is of type {x.type()!r}, expected 'polygons'"
         )
-    from matplotlib.patches import Polygon as _MplPolygon
-
     ax_ = _resolve_overlay_axes(ax)
     plot_kw = _translate_kwargs(dict(kwargs), _R_TO_MPL_POLY)
     plot_kw.setdefault("facecolor", "none")
     plot_kw.setdefault("edgecolor", "black")
-    label = plot_kw.pop("label", None)
-    label_used = False
-    all_verts: List[np.ndarray] = []
-    for _gid, _pid, xs, ys in _iter_geom_parts(x):
-        if xs.size == 0:
-            continue
-        verts = np.column_stack([xs, ys])
-        kw = dict(plot_kw)
-        if label is not None and not label_used:
-            kw["label"] = label
-            label_used = True
-        ax_.add_patch(_MplPolygon(verts, closed=True, **kw))
-        all_verts.append(verts)
+    _draw_polygons(ax_, x, plot_kw)
     # ``Axes.add_patch`` does not always extend ``dataLim`` for polygons,
-    # so push the vertices in explicitly and then ``autoscale_view()`` so a
+    # so push the extent in explicitly and then ``autoscale_view()`` so a
     # blank axes ends up showing the polygons. (No-op when the caller has
     # already set explicit xlim / ylim, e.g. after ``r.plot(ax=ax)``.)
-    if all_verts:
-        ax_.update_datalim(np.vstack(all_verts))
+    e = _vector_extent(x)
+    if e is not None and x.nrow() > 0:
+        ax_.update_datalim([(e[0], e[2]), (e[1], e[3])])
         ax_.autoscale_view()
     return ax_
 
