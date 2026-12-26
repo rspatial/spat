@@ -439,9 +439,7 @@ def global_(
 
     if weights is not None:
         if len(funs) != 1 or funs[0] not in ("mean", "sum"):
-            raise NotImplementedError(
-                "global_(weights=...) currently only supports fun='mean' and fun='sum'"
-            )
+            raise ValueError("global_: fun must be 'mean' or 'sum' when using weights")
         sdf = x.global_weighted_mean(weights, funs[0], bool(na_rm), opt)
     else:
         sdf = x.mglobal(funs, bool(na_rm), opt)

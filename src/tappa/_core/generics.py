@@ -950,6 +950,59 @@ def _project_vector(
     return messages(x, "project")
 
 
+def _rotate_split(x: SpatVector, longitude: float, left: bool) -> SpatVector:
+    """Rotate lines or polygons; split those that cross *longitude*"""
+    g = x.get_geometry()
+    gid, gx = np.asarray(g[0], dtype=int) - 1, np.asarray(g[2], dtype=float)
+    n = x.nrow()
+    xmin, xmax = np.full(n, np.inf), np.full(n, -np.inf)
+    np.minimum.at(xmin, gid, gx)
+    np.maximum.at(xmax, gid, gx)
+    cross = (xmin < longitude) & (xmax > longitude)
+    move = np.where(cross, False, (xmax > longitude) if left else (xmin < longitude))
+
+    def pick(i):
+        return messages(x.subset_rows([int(j) for j in i]), "rotate")
+
+    # the order of the parts, and the row numbers in x
+    parts, rows = [], []
+    dx = -360.0 if left else 360.0
+    for i, shft in ((np.flatnonzero(~cross & ~move), False), (np.flatnonzero(move), True)):
+        if len(i):
+            y = pick(i)
+            parts.append(shift(y, dx) if shft else y)
+            rows += i.tolist()
+    if cross.any():
+        crs = x.get_crs("wkt")
+        e = x.extent().vector
+        west = SpatExtent(e[0] - 1, longitude, e[2] - 1, e[3] + 1)
+        east = SpatExtent(longitude, e[1] + 1, e[2] - 1, e[3] + 1)
+        for i in np.flatnonzero(cross):
+            y = pick([i])
+            y.set_crs("")  # avoid wrapping
+            w = messages(y.crop_ext(west, False), "rotate")
+            z = messages(y.crop_ext(east, False), "rotate")
+            if left:
+                z = shift(z, dx)
+            else:
+                w = shift(w, dx)
+            y = messages(z.append(w, True), "rotate")
+            if y.nrow() > 1:
+                y = messages(y.aggregate_nofield(False), "rotate")
+            y.set_crs(crs)
+            parts.append(y)
+            rows.append(int(i))
+    out = parts[0]
+    for y in parts[1:]:
+        out = messages(out.append(y, True), "rotate")
+    order = np.argsort(rows)
+    if len(order) != out.nrow():
+        raise RuntimeError("rotate: cannot split the geometries")
+    out = messages(out.subset_rows([int(i) for i in order]), "rotate")
+    out.set_df(x.df)
+    return out
+
+
 def _rotate_vect(
     x: SpatVector,
     longitude: float = 0.0,
@@ -966,8 +1019,8 @@ def _rotate_vect(
     longitude : float
         The longitude around which to rotate.
     split : bool
-        Split geometries that cross *longitude*. That is not implemented yet: use
-        ``split=False`` for data that are on both sides of it.
+        Split geometries (lines and polygons) that cross *longitude*. If False,
+        only the nodes are moved, and these geometries become very wide.
     left : bool
         Rotate to the left (west).
     """
@@ -975,8 +1028,8 @@ def _rotate_vect(
         e = x.extent().vector
         if longitude < e[0] or longitude > e[1]:
             return shift(x, -360 if left else 360)
-        raise NotImplementedError(
-            "rotate: splitting geometries is not implemented; use split=False")
+        if x.type() != "points":
+            return _rotate_split(x, float(longitude), bool(left))
     x = x.rotate_longitude(longitude, left)
     return messages(x, "rotate")
 

@@ -216,10 +216,7 @@ class SpatVectorCollection(SpatObject):
         idx = [i % n for i in idx]
         if one:
             return wrap(messages(self._ptr.get(idx[0]), "svc"))
-        # not self._ptr.subset; that returns all
-        out = svc([self[i] for i in idx])
-        out.names = [self.names[i] for i in idx]
-        return out
+        return wrap(messages(self._ptr.subset(idx), "svc"))
 
     def __setitem__(self, i: int, value: Any) -> None:
         n = len(self)

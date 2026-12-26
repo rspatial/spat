@@ -14,8 +14,9 @@ from __future__ import annotations
 
 import functools
 import inspect
+import os
 import re
-from typing import Any, Callable, Dict, Iterable, Optional, TypeVar
+from typing import Any, Callable, Dict, Iterable, List, Optional, TypeVar
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -49,8 +50,56 @@ class SpatObject:
     def __deepcopy__(self, memo):
         return self.copy()
 
+    def __reduce__(self):
+        """
+        Support for pickle. The cell values of a raster are included if they are
+        in memory. If they are in a file, only the (absolute) file name is
+        included; use ``r.to_memory()`` first if the file may not be available
+        where the object is used.
+        """
+        ptr = getattr(self._ptr, "_ptr", self._ptr)
+        return _restore, (type(self), type(ptr).__name__, ptr._save(_absolute(ptr)))
+
     def __repr__(self) -> str:
         return self._ptr.show().rstrip("\n")
+
+
+def _filenames(ptr: Any) -> List[str]:
+    for name in ("source", "filenames"):
+        f = getattr(ptr, name, None)
+        if f is not None:
+            f = f() if callable(f) else f
+            return [f] if isinstance(f, str) else list(f)
+    if hasattr(ptr, "v"):  # SpatVectorProxy
+        return _filenames(ptr.v)
+    if hasattr(ptr, "x"):  # SpatRasterCollection
+        return [f for r in ptr.x for f in r.filenames()]
+    return []
+
+
+def _absolute(ptr: Any) -> Dict[str, str]:
+    """
+    Absolute names for files with a relative name; another process can have
+    another working directory.
+    """
+    out = {}
+    for f in set(_filenames(ptr)):
+        # the file name can be a part of the name: NETCDF:"file.nc":variable
+        m = re.search('"([^"]+)"', f)
+        path = m.group(1) if m else f
+        if path and not os.path.isabs(path) and os.path.exists(path):
+            out[f] = f.replace(path, os.path.abspath(path), 1)
+    return out
+
+
+def _restore(cls: type, name: str, data: bytes) -> "SpatObject":
+    """Create an object from the data in a pickle."""
+    from . import _terra
+    ptr = getattr(_terra, name)._load(data)
+    if type(ptr) not in _PUBLIC:
+        # the class in _core that holds this C++ object
+        ptr = next(k for k, v in _PUBLIC.items() if issubclass(cls, v))(ptr)
+    return cls._from_ptr(ptr)
 
 
 def public(raw: type) -> Callable[[type], type]:

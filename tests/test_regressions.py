@@ -89,3 +89,15 @@ def test_focal_custom_function_from_file(elev):
     a = elev.focal(3, lambda z: z.mean())
     b = elev.focal(3, "mean", na_rm=False, na_policy="all")
     np.testing.assert_allclose(a.values(), b.values())
+
+
+def test_missing_attributes():
+    """missing text became "NA", and missing integers a large negative number"""
+    import pandas as pd
+    v = pt.vect(["POINT (0 0)", "POINT (1 1)", "POINT (2 2)"])
+    d = v.set_values(pd.DataFrame({
+        "s": ["a", None, "NA"], "i": pd.array([1, None, 3], dtype="Int64"),
+        "b": pd.array([True, None, False], dtype="boolean")})).values()
+    assert d["s"].isna().tolist() == [False, True, False]
+    assert d["i"].isna().tolist() == [False, True, False]
+    assert d["i"][2] == 3

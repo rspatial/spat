@@ -802,23 +802,17 @@ def chunk(
         k = max(2, round(m["needed"] / max(m["available"], 1e-9)))
         n = max(1, round(max(self.nrow, self.ncol, self.nlyr) / k))
     g = np.asarray(self.get_tile_extents(n, extend=False, buffer=buffer), dtype=float)
-    by, bx = (np.resize(np.atleast_1d(buffer), 2) * [self.yres, self.xres]).tolist()
-    e = self.extent
+    # the chunks without the buffer
+    core = np.asarray(self.get_tile_extents(n, extend=False, buffer=0), dtype=float) \
+        if np.any(np.asarray(buffer) > 0) else None
     tmp = tempfile.mkdtemp(prefix="tappa_")
     try:
         parts = []
         for i, (xmin, xmax, ymin, ymax) in enumerate(g):
             r = fun(self.set_window(pt.ext(xmin, xmax, ymin, ymax)), *args, **kwargs)
             f = os.path.join(tmp, f"tmp{i}.tif")
-            if bx or by:
-                # do not remove cells at the edge of the raster
-                x = r.extent
-                core = pt.ext(
-                    x.xmin + (0 if x.xmin <= e.xmin + self.xres / 2 else bx),
-                    x.xmax - (0 if x.xmax >= e.xmax - self.xres / 2 else bx),
-                    x.ymin + (0 if x.ymin <= e.ymin + self.yres / 2 else by),
-                    x.ymax - (0 if x.ymax >= e.ymax - self.yres / 2 else by))
-                r = r.crop(core)
+            if core is not None:
+                r = r.crop(pt.ext(*core[i]))
             parts.append(r.write(f, overwrite=True))
         out = pt.sprc(parts).merge(filename=filename, overwrite=overwrite)
         if not out.in_memory and any(str(s).startswith(tmp) for s in out.sources):

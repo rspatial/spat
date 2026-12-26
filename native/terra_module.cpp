@@ -26,7 +26,21 @@
 #include "proj.h"
 #include "gdalio.h"
 
+#include "serialize.h"
+
 namespace py = pybind11;
+
+// for pickle: x._save(files) and x._load(bytes)
+template <class T> static void bind_serialize(py::module_ &m, const char *name) {
+    auto cls = m.attr(name).cast<py::class_<T>>();
+    cls.def("_save", [](T &x, const std::map<std::string, std::string> &files) {
+        return py::bytes(serialize::save(x, files));
+    });
+    cls.def_static("_load", [](py::buffer b) {
+        py::buffer_info i = b.request();
+        return serialize::load<T>(static_cast<const char*>(i.ptr), (size_t) (i.size * i.itemsize));
+    });
+}
 
 
 // ── Bridge helpers ──────────────────────────────────────────────────────────
@@ -1238,4 +1252,13 @@ PYBIND11_MODULE(_terra, m) {
         .def("addTag",    &SpatRasterStack::addTag)
         .def("getTags",   &SpatRasterStack::getTags)
     ;
+
+    bind_serialize<SpatExtent>(m, "SpatExtent");
+    bind_serialize<SpatVector>(m, "SpatVector");
+    bind_serialize<SpatVectorCollection>(m, "SpatVectorCollection");
+    bind_serialize<SpatVectorProxy>(m, "SpatVectorProxy");
+    bind_serialize<SpatNetwork>(m, "SpatNetwork");
+    bind_serialize<SpatRaster>(m, "SpatRaster");
+    bind_serialize<SpatRasterCollection>(m, "SpatRasterCollection");
+    bind_serialize<SpatRasterStack>(m, "SpatRasterStack");
 }

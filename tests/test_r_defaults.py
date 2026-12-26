@@ -209,8 +209,9 @@ def test_spin_and_rotate(lux):
     np.testing.assert_allclose(
         pt.ext(lux.rotate(longitude=6, split=False)).vector,
         [-353.99981642, 5.99978209, 49.44780731, 50.18162155])
-    with pytest.raises(NotImplementedError):
-        lux.rotate(longitude=6)
+    np.testing.assert_allclose(
+        pt.ext(lux.rotate(longitude=6)).vector,
+        [-354.0, 6.0, 49.44780731, 50.18162155])
 
 
 def test_global_weights(elev):

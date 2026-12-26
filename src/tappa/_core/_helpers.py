@@ -107,7 +107,8 @@ def _make_spat_df(df: "pd.DataFrame") -> Any:
     """
     Convert a pandas DataFrame to a ``SpatDataFrame`` C++ object.
     """
-    import math
+    import ctypes
+    import pandas as pd
     from .._terra import SpatDataFrame
 
     sdf = SpatDataFrame()
@@ -126,26 +127,16 @@ def _make_spat_df(df: "pd.DataFrame") -> Any:
                 vals.append(f)
             sdf.add_column_double(vals, str(col))
         elif kind in ("i", "u"):               # int / uint
-            # C++ long NA sentinel is the minimum long value
-            _LONG_NA = -2147483648
-            vals = []
-            for v in series:
-                if v is None or (isinstance(v, float) and math.isnan(v)):
-                    vals.append(_LONG_NA)
-                else:
-                    vals.append(int(v))
+            # the smallest "long" is used for missing values
+            na = -2 ** (8 * ctypes.sizeof(ctypes.c_long) - 1)
+            vals = [na if pd.isna(v) else int(v) for v in series]
             sdf.add_column_long(vals, str(col))
         elif kind == "b":                      # bool
-            vals = [int(bool(v)) if v is not None else 2 for v in series]
+            vals = [2 if pd.isna(v) else int(bool(v)) for v in series]
             sdf.add_column_bool(vals, str(col))
         else:                                  # string / object / other
-            _STR_NA = "NA"
-            vals = []
-            for v in series:
-                if v is None or (isinstance(v, float) and math.isnan(v)):
-                    vals.append(_STR_NA)
-                else:
-                    vals.append(str(v))
+            na = "____NA_+"  # missing value in C++
+            vals = [na if pd.api.types.is_scalar(v) and pd.isna(v) else str(v) for v in series]
             sdf.add_column_string(vals, str(col))
     return sdf
 

@@ -1636,9 +1636,8 @@ def text(
         halo: If True, draw a contrasting outline around each label.
         hc: Halo (outline) colour.
         hw: Halo (outline) line width in points.
-        inside: Use ``point_on_surface``-style centroids that are guaranteed
-            to fall inside the polygon. *Not yet implemented* — a regular
-            geometric centroid is used; emits a warning when set.
+        inside: Use a location that is inside the polygon (or on the line),
+            also if the centroid is not.
         jitter: Random offset factor applied to each centroid (fraction of
             the data range), useful when many labels overlap. ``0`` (default)
             disables.
@@ -1651,19 +1650,12 @@ def text(
     ax_ = _resolve_overlay_axes(ax)
 
     # Centroids of every feature.
-    cv = x.centroid(False)
+    cv = x.point_on_surface(False) if inside else x.centroid(False)
     raw = list(cv.get_geometry())
     if not raw or len(raw) < 4 or len(raw[2]) == 0:
         return ax_
     cx = np.asarray(raw[2], dtype=float)
     cy = np.asarray(raw[3], dtype=float)
-
-    if inside:
-        warnings.warn(
-            "text(inside=True) is not yet implemented; using ordinary "
-            "centroids. Some labels may fall outside their polygon.",
-            stacklevel=2,
-        )
 
     if jitter and jitter > 0:
         rng = np.random.default_rng()

@@ -92,7 +92,7 @@ def normalize_longitude(self) -> Any:
     x = _set(self, pd.DataFrame({name: range(self.nrow)}))
     out = _vector(x._ptr.normalize_longitude(), "normalize_longitude")
     if out.nrow > self.nrow:
-        out = out.aggregate(name, dissolve=False)
+        out = out.aggregate(name, dissolve=False, fun=None, count=False)
     order = np.asarray(out[name], dtype=int)
     return _set(out, d.iloc[order])
 
@@ -433,107 +433,28 @@ def nearest(
     SpatVector
         The nearest points (or lines), with attributes "from_id", "from_x",
         "from_y", "to_id", "to_x", "to_y", and "distance". The ids are the
-        0-based numbers of the geometries.
+        0-based numbers of the geometries. For lines and polygons with
+        longitude/latitude coordinates, the locations are searched for among
+        nodes that are at most 1 km apart.
     """
     import tappa as pt
     if method not in ("geo", "haversine", "cosine"):
         raise ValueError("[nearest] method must be 'geo', 'haversine', or 'cosine'")
     x = self.centroids() if self.is_polygons and centroids else self
-    nms = ["from_id", "from_x", "from_y", "to_id", "to_x", "to_y", "distance"]
-
-    def make(d):
-        a, b = d[["from_x", "from_y"]].to_numpy(), d[["to_x", "to_y"]].to_numpy()
-        if lines:
-            i = np.arange(1, len(d) + 1)
-            g = np.vstack([np.column_stack([i, i * 0 + 1, a]), np.column_stack([i, i * 0 + 1, b])])
-            out = pt.vect(g[np.argsort(g[:, 0], kind="stable")].astype(float), type="lines", crs=self.crs)
-        else:
-            out = pt.vect(b.astype(float), type="points", crs=self.crs)
-        return out.set_values(d)
-
     if y is not None and y.is_polygons and centroids:
         y = y.centroids()
-    if x.is_lonlat and not (x.is_points and (y is None or y.is_points)):
-        return make(_nearest_nodes(x, y, pairs, method))
-
     if y is None:
         z = _vector(x._ptr.near_within(method), "nearest")
-        if z.is_points:
-            d = z.values()
-            to = (d["to_id"] if "to_id" in d else d.iloc[:, 0]).to_numpy(dtype=int)
-            xy = np.asarray(x.crds())
-            return make(pd.DataFrame({
-                "from_id": range(len(to)), "from_x": xy[:, 0], "from_y": xy[:, 1], "to_id": to,
-                "to_x": xy[to, 0], "to_y": xy[to, 1],
-                "distance": d["distance"].to_numpy(dtype=float)}))
     else:
         z = _vector(x._ptr.near_between(y._ptr, bool(pairs), method), "nearest")
-        if z.is_points:
-            d = z.values()
-            d.columns = nms
-            return make(d.astype({"from_id": int, "to_id": int}))
-
-    # lines between the nearest locations
-    g = pd.DataFrame(z.geom()[:, [0, 2, 3]], columns=["id", "x", "y"]).groupby("id", sort=False)
-    a, b = g.first().to_numpy(), g.last().to_numpy()
-    dist = np.asarray(z.perim(), dtype=float)
-    if pairs and y is not None:
-        to = np.arange(len(b))
-    else:
-        dm = np.asarray(pt.vect(b, type="points", crs=self.crs).distance(
-            _set(x if y is None else y)), dtype=float).reshape(len(b), -1)
-        if y is None:
-            np.fill_diagonal(dm, np.inf)
-        to = dm.argmin(axis=1)
-    return make(pd.DataFrame(np.column_stack([
-        np.arange(len(a)), a, to, b, dist]), columns=nms).astype({"from_id": int, "to_id": int}))
-
-
-def _nearest_nodes(x: Any, y: Any, pairs: bool, method: str) -> "pd.DataFrame":
-    """
-    Nearest locations for lines and polygons with longitude/latitude
-    coordinates. Uses nodes that are at most 1 km apart.
-    """
-    import tappa as pt
-
-    def nodes(v):
-        g = (v if v.is_points else densify(v, 1000)).geom()
-        return g[:, 0].astype(int) - int(g[:, 0].min()), \
-            pt.vect(g[:, 2:4].astype(float), type="points", crs=v.crs)
-
-    ix, px = nodes(x)
-    iy, py = (ix, px) if y is None else nodes(y)
-    z = x if y is None else y
-    touch = np.asarray(_set(x).relate(_set(z), "intersects"), dtype=bool)
-    if y is None:
-        np.fill_diagonal(touch, False)
-    out = []
-    for i in range(x.nrow):
-        use = np.ones(z.nrow, dtype=bool)
-        if y is None:
-            use[i] = False
-        elif pairs:
-            use[:] = False
-            use[i] = True
-        both = np.flatnonzero(touch[i] & use)
-        if len(both):
-            j = int(both[0])
-            c = _set(x[i]).crds() if x.is_points else _set(z[j]).crds() if z.is_points else None
-            if c is None:
-                k = _set(x[i]).as_lines().intersect(_set(z[j])) if x.is_polygons else \
-                    _set(x[i]).intersect(_set(z[j]))
-                # one polygon can be inside the other
-                c = k.crds() if k.nrow else _set(z[j]).crds()
-            out.append([i, *c[0][:2], j, *c[0][:2], 0.0])
-            continue
-        sel = np.flatnonzero(use[iy])
-        d = px[np.flatnonzero(ix == i).tolist()].nearest(py[sel.tolist()], method=method).values()
-        d = d.iloc[int(d["distance"].to_numpy().argmin())]
-        out.append([i, d["from_x"], d["from_y"], iy[sel[int(d["to_id"])]], d["to_x"], d["to_y"],
-                    d["distance"]])
-    out = pd.DataFrame(out, columns=[
-        "from_id", "from_x", "from_y", "to_id", "to_x", "to_y", "distance"])
-    return out.astype({"from_id": int, "to_id": int})
+    if not lines:
+        return z
+    d = z.values()
+    i = np.arange(1, len(d) + 1)
+    g = np.empty((2 * len(d), 4))
+    g[0::2] = np.column_stack([i, i * 0 + 1, d[["from_x", "from_y"]]])
+    g[1::2] = np.column_stack([i, i * 0 + 1, d[["to_x", "to_y"]]])
+    return pt.vect(g, type="lines", crs=self.crs).set_values(d)
 
 
 def furdist(self, y: Any, pairwise: bool = False, unit: str = "m") -> Any:
@@ -678,7 +599,7 @@ def combine_geoms(
 
     def combine(add, idx, dissolve):
         add = _set(add, pd.DataFrame({"idx": idx}))
-        z = rbind([x, add]).aggregate("idx", dissolve=dissolve)
+        z = rbind([x, add]).aggregate("idx", dissolve=dissolve, fun=None, count=False)
         return _set(z, pd.DataFrame({"idx": ids(z, "idx")}))
 
     if overlap:

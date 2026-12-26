@@ -619,6 +619,30 @@ def _layer_cor_cov(
     }
 
 
+def _layer_cor_weighted_cov(x: SpatRaster, w: SpatRaster, *, use: str, as_sample: bool) -> dict:
+    nl = x.nlyr()
+    v = _read_values_layer_matrix(x)
+    w = _read_values_layer_matrix(w)[:, 0]
+    if use == "complete.obs":
+        # cells with a missing weight, or a missing value in any layer
+        ok = ~(np.isnan(v).any(axis=1) | np.isnan(w))
+        v, w = v[ok], w[ok]
+    total = np.sum if use == "everything" else np.nansum
+    cov, means = np.full((nl, nl), np.nan), np.full((nl, nl), np.nan)
+    for i in range(nl):
+        for j in range(i, nl):
+            a, b, ww = v[:, i], v[:, j], w
+            if use == "pairwise.complete.obs":
+                ok = ~(np.isnan(a) | np.isnan(b))
+                a, b, ww = a[ok], b[ok], w[ok]
+            sumw = total(ww)
+            with np.errstate(invalid="ignore", divide="ignore"):
+                ma, mb = total(a * ww) / sumw, total(b * ww) / sumw
+                cov[i, j] = cov[j, i] = total((a - ma) * (b - mb) * ww) / (sumw - int(as_sample))
+            means[i, j], means[j, i] = ma, mb
+    return {"weighted_covariance": cov, "weighted_mean": means}
+
+
 def layer_cor(
     x: SpatRaster,
     fun: Union[str, Any] = "cor",
@@ -660,6 +684,7 @@ def layer_cor(
     dict or numpy.ndarray
         For ``fun="cor"``: ``{"correlation", "mean", "n"}``.
         For ``fun="cov"``: ``{"covariance", "mean", "n"}``.
+        For ``fun="weighted.cov"``: ``{"weighted_covariance", "weighted_mean"}``.
         For a callable: correlation matrix as a 2-D array.
     """
     from .generics import ncell
@@ -702,8 +727,16 @@ def layer_cor(
         callable_fun = fun
         fun_name = ""
 
+    if fun_name == "weighted.cov":
+        # use a copy, because an error message would stay with the object
+        g = x.geometry(1, False, False, False, False)
+        if not g.compareGeom(w, False, False, 0.1, False, True, True, False):
+            raise ValueError(f"layer_cor: x and w do not match: {g.getError()}")
+
     if np.isfinite(maxcell) and maxcell < ncell(x):
         x = spat_sample(x, size=int(maxcell), method="regular", as_raster=True)
+        if fun_name == "weighted.cov":
+            w = spat_sample(w, size=int(maxcell), method="regular", as_raster=True)
 
     if fun_name == "cor":
         opt = _opt()
@@ -721,7 +754,7 @@ def layer_cor(
         )
 
     if fun_name == "weighted.cov":
-        raise NotImplementedError("layer_cor: weighted.cov is not yet implemented")
+        return _layer_cor_weighted_cov(x, w, use=use, as_sample=as_sample)
 
     return _layer_cor_callable(
         x,

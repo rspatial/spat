@@ -288,6 +288,22 @@ r.predict(m, lambda m, d: m.predict_proba(d), na_rm=True)
 `regress` uses all variables by default. Using a formula requires the `patsy`
 package. `write_cdf` requires `netCDF4`.
 
+## Save and share objects
+
+All objects can be used with `pickle`, and therefore with `multiprocessing`,
+`dask`, and similar tools. This replaces `wrap`, `serialize` and `saveRDS`.
+
+```python
+import pickle
+b = pickle.dumps(r)
+r = pickle.loads(b)
+```
+
+As with `serialize` in R, the cell values are only included if they are in
+memory. If they are in a file, the pickle has the (absolute) name of the file.
+Use `r.to_memory()` first if the file may not be available later; for example,
+if it is a temporary file. Use `r.write()` and `v.write()` for long-term storage.
+
 ## Not available
 
 | R | Instead |
@@ -296,7 +312,6 @@ package. `write_cdf` requires `netCDF4`.
 | `click`, `draw`, `sel` | - |
 | `map.pal` | the matplotlib color maps |
 | `add_legend`, `add_grid`, `add_box`, ... | the methods of the matplotlib `Axes` that `plot` returns |
-| `saveRDS`, `wrap`, `serialize` | `r.write()`, `v.write()` |
 | `focalCpp` | - |
 | `head`, `tail` | `v[0:6].values()` |
 | `cbind` | `v["name"] = values`, `v.merge(d)` |

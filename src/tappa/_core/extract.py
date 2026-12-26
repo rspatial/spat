@@ -3,7 +3,7 @@ extract.py — extract raster values at points, lines, or polygons.
 """
 from __future__ import annotations
 
-from typing import Callable, List, Optional, TYPE_CHECKING, Union
+from typing import Callable, List, Optional, Sequence, TYPE_CHECKING, Union
 
 import numpy as np
 
@@ -60,6 +60,58 @@ def _extract_summarize(x, y, fun, na_rm, touches, small, weights, exact, opt):
     return pd.DataFrame(out, columns=nms)
 
 
+def _layer_for_each(x, y, layer) -> "np.ndarray":
+    """The (0-based) number of the layer to use for each geometry of *y*."""
+    import pandas as pd
+    from .names import _cpp_layer_names
+
+    nms, n = _cpp_layer_names(x), y.nrow()
+    if isinstance(layer, str) and layer not in nms and layer in list(y.names):
+        from .values import _vect_values
+        layer = _vect_values(y)[layer].tolist()
+    if isinstance(layer, (str, int, float, np.number)):
+        layer = [layer]
+    layer = list(layer)
+    if len(layer) == 0 or len(layer) > n:
+        raise ValueError("extract: layer must have one value, or one for each geometry")
+    out = []
+    for i in layer:
+        if isinstance(i, str):
+            if i not in nms:
+                raise ValueError(f"extract: there is no layer {i!r}")
+            i = nms.index(i)
+        elif pd.isna(i) or i != int(i) or not 0 <= i < len(nms):
+            raise ValueError(f"extract: layer must be between 0 and {len(nms) - 1}")
+        out.append(int(i))
+    return np.resize(out, n)
+
+
+def _use_layer(x, df, layer, rows, factors) -> "pd.DataFrame":
+    """
+    Replace the columns with the values of all layers with "layer" and "value".
+    *rows* has the geometry number for each row of *df*.
+    """
+    import pandas as pd
+    from .names import _cpp_layer_names
+
+    nms, nl = _cpp_layer_names(x), x.nlyr()
+    first = 1 if len(df.columns) and df.columns[0] == "ID" else 0
+    k = layer[rows]
+    v = df.iloc[:, first:first + nl].to_numpy(dtype=float)
+    v = v[np.arange(len(df)), k] if len(df) else np.array([], dtype=float)
+    if factors and any(x.hasCategories()):
+        from .levels import levels
+        lev = levels(x)
+        v = pd.Series(v, dtype=object)
+        for i in np.unique(k):
+            if lev[i] is not None:
+                look = dict(zip(lev[i].iloc[:, 0], lev[i].iloc[:, 1]))
+                v[k == i] = v[k == i].map(look)
+        v = v.to_numpy()
+    new = pd.DataFrame({"layer": pd.Series([nms[i] for i in k], dtype=object), "value": v})
+    return pd.concat([df.iloc[:, :first], new, df.iloc[:, first + nl:]], axis=1)
+
+
 def _flat_extract_to_dataframe(
     flat: List[float],
     *,
@@ -101,7 +153,7 @@ def extract(
     y: Union[SpatVector, "np.ndarray", "pd.DataFrame", List],
     *,
     method: str = "simple",
-    layer: Optional[Union[int, str, "SpatRaster"]] = None,
+    layer: Optional[Union[int, str, Sequence[Union[int, str]]]] = None,
     fun: Optional[Union[str, Callable]] = None,
     na_rm: bool = False,
     bind: bool = False,
@@ -130,9 +182,12 @@ def extract(
     method : str
         ``"simple"`` (cell-centre, default) or ``"bilinear"``
         (4-cell bilinear interpolation; points only).
-    layer : int, str, or SpatRaster, optional
-        Variable-layer extraction: start layer index per feature (0-based),
-        or a SpatRaster whose values give per-cell start indices.
+    layer : int, str, or a list of these, optional
+        The layer to extract values from, for each geometry: (0-based) numbers or
+        names; recycled if there are fewer than geometries. It can also be the
+        name of an attribute of *y* that has these. The values are in a single
+        column, "value". For lines and polygons, column "layer" has the name of
+        the layer that was used.
     fun : str or callable, optional
         Aggregation function for polygons/lines (ignored for points).  A
         custom function gets a 1-D array with the values of one layer for one
@@ -205,15 +260,16 @@ def extract(
 
     opt = spatoptions(filename, overwrite)
 
-    if layer is not None:
-        raise NotImplementedError("extract(..., layer=...) is not implemented in the Python API yet")
-
     if touches is None:
         touches = y.type() == "lines"
 
     geo = y.type()
+    if layer is not None:
+        layer = _layer_for_each(x, y, layer)
     if fun is not None and geo != "points":
         df = _extract_summarize(x, y, fun, na_rm, touches, small, weights, exact, opt)
+        if layer is not None:
+            df = _use_layer(x, df, layer, np.arange(len(df)), factors)
         if id:
             df.insert(0, "ID", range(0, len(df)))
         if bind:
@@ -245,10 +301,19 @@ def extract(
 
     df = _flat_extract_to_dataframe(flat, geo=geo, nl=nl, nc=nc, cn=cn, cells=cells)
 
+    if layer is not None:
+        rows = df["ID"].to_numpy(dtype=int)
+        if geo == "points" and len(df) != y.nrow():  # multi-points
+            rows = np.asarray(y.get_geometry()[0], dtype=int) - 1
+            df["ID"] = rows.astype(float)
+        df = _use_layer(x, df, layer, rows, factors)
+        if geo == "points":
+            df = df.drop(columns=["layer"])
+
     if not id and "ID" in df.columns:
         df = df.drop(columns=["ID"])
 
-    if factors:
+    if factors and layer is None:
         cats = x.getCategories()
         for i, cat in enumerate(cats):
             lnm = names[i]
