@@ -1,4 +1,4 @@
-# Build tappa from source, check the installed package, and run the tests.
+# Build spat from source, check the installed package, and run the tests.
 
 name: Tests
 
@@ -36,7 +36,7 @@ jobs:
           cache: pip
 
       # Regular (not editable) install, to check that the wheel is complete.
-      - name: Install tappa
+      - name: Install spat
         run: |
           python -m pip install --upgrade pip
           python -m pip install ".[plot]" pytest
@@ -44,7 +44,7 @@ jobs:
       - name: Check the installed package
         # run outside the repository, so that src/ is not used
         working-directory: ${{ runner.temp }}
-        run: python -c "import tappa; print(tappa.__file__); print(tappa.rast())"
+        run: python -c "import spat; print(spat.__file__); print(spat.rast())"
 
       - name: Run tests
         env:

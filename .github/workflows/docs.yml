@@ -1,9 +1,9 @@
-# Build the Sphinx docs site for tappa and deploy to GitHub Pages.
+# Build the Sphinx docs site for spat and deploy to GitHub Pages.
 #
-# - On push to main: rebuild and deploy to https://rspatial.github.io/tappa/
+# - On push to main: rebuild and deploy to https://rspatial.github.io/spat/
 # - On pull request: build only, upload as artifact for review
 #
-# tappa is a compiled C++ extension that links against GDAL/GEOS/PROJ, and
+# spat is a compiled C++ extension that links against GDAL/GEOS/PROJ, and
 # Sphinx's autodoc imports the package, so the workflow must build the
 # extension before running sphinx-build. The Ubuntu runner has recent enough
 # system libs (GDAL >= 3.4, GEOS >= 3.10, PROJ >= 8) for our needs.
@@ -44,15 +44,15 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install tappa with docs extras
+      - name: Install spat with docs extras
         # -e so autodoc finds the source and pybind11 docstrings; the C++
-        # extension still gets compiled into src/tappa/.
+        # extension still gets compiled into src/spat/.
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[docs,plot]"
 
       - name: Sanity check the import
-        run: python -c "import tappa, tappa._terra; print('tappa', tappa.__file__)"
+        run: python -c "import spat, spat._terra; print('spat', spat.__file__)"
 
       - name: Build Sphinx site
         # -W: treat warnings as errors; --keep-going: still report all of them.
