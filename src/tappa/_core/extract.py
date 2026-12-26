@@ -60,6 +60,66 @@ def _extract_summarize(x, y, fun, na_rm, touches, small, weights, exact, opt):
     return pd.DataFrame(out, columns=nms)
 
 
+def _extract_radius(x, y, radius, xy, id, bind, factors) -> "pd.DataFrame":
+    """Points; use the nearest cell within the radius if a value is missing"""
+    import pandas as pd
+    from ._helpers import _get_spat_df
+    from .names import _cpp_layer_names
+
+    if x.nlyr() > 1:
+        raise ValueError("extract: search_radius can only be used with a single layer")
+    p = np.asarray(y.coordinates(), dtype=float)
+    e = x.extractBuffer(p[0].tolist(), p[1].tolist(), radius, spatoptions())
+    messages(x, "extract")
+    df = pd.DataFrame({_cpp_layer_names(x)[0]: e[0], "distance": e[1], "cell": e[2]})
+    if factors and x.hasCategories()[0]:
+        from .levels import levels
+        lev = levels(x)[0]
+        df.isetitem(0, df.iloc[:, 0].map(dict(zip(lev.iloc[:, 0], lev.iloc[:, 1]))))
+    if xy:
+        ok = df["cell"].notna().to_numpy()
+        c = np.full((len(df), 2), np.nan)
+        if ok.any():
+            c[ok] = np.asarray(x.xyFromCell(df["cell"][ok].tolist()), dtype=float).T
+        df["x"], df["y"] = c[:, 0], c[:, 1]
+    if id:
+        df.insert(0, "ID", np.asarray(y.get_geometry()[0], dtype=int) - 1)
+    if bind:
+        y_df = _get_spat_df(y.df)
+        if y_df is not None and len(y_df) == len(df):
+            df = pd.concat([y_df.reset_index(drop=True), df], axis=1)
+    return df
+
+
+def _extract_table(x, y, e, na_rm, id, bind, wide) -> "pd.DataFrame":
+    """Count the values by geometry. *e* has all values"""
+    import pandas as pd
+    from ._helpers import _get_spat_df
+
+    nl = x.nlyr()
+    nms = list(e.columns[1:nl + 1])
+    e.columns = ["ID", *range(nl), *e.columns[nl + 1:]]
+    e["ID"] = e["ID"].astype(int)
+    e["count"] = e.iloc[:, nl + 1] if e.shape[1] > nl + 1 else 1
+    e = e.dropna(subset=list(range(nl)))
+    out = e.groupby(["ID", *range(nl)], sort=True)["count"].sum().reset_index()
+    if wide and nl == 1:
+        out = out.pivot(index="ID", columns=0, values="count").reindex(range(y.nrow())).fillna(0)
+        if (e["count"] % 1 == 0).all():
+            out = out.astype(int)
+        out.columns = [f"count.{i:g}" if isinstance(i, float) else f"count.{i}" for i in out.columns]
+        out = out.reset_index()
+        if bind:
+            y_df = _get_spat_df(y.df)
+            if y_df is not None and len(y_df) == len(out):
+                out = pd.concat([y_df.reset_index(drop=True), out], axis=1)
+    else:
+        out.columns = ["ID", *nms, "count"]
+    if not id:
+        out = out.drop(columns="ID")
+    return out
+
+
 def _layer_for_each(x, y, layer) -> "np.ndarray":
     """The (0-based) number of the layer to use for each geometry of *y*."""
     import pandas as pd
@@ -166,6 +226,8 @@ def extract(
     touches: Optional[bool] = None,
     small: bool = True,
     factors: bool = False,
+    search_radius: float = 0,
+    wide: bool = False,
     filename: str = "",
     overwrite: bool = False,
 ) -> "pd.DataFrame":
@@ -191,7 +253,10 @@ def extract(
     fun : str or callable, optional
         Aggregation function for polygons/lines (ignored for points).  A
         custom function gets a 1-D array with the values of one layer for one
-        geometry.  If None, all intersecting values are returned.
+        geometry.  If None, all intersecting values are returned.  Use
+        ``"table"`` to count the number of cells with each value (or, if there
+        are more layers, with each combination of values); with *weights* or
+        *exact* the counts are the sum of the fractions covered.
     na_rm : bool
         Ignore NA values when aggregating.
     bind : bool
@@ -216,6 +281,15 @@ def extract(
         Include cells where the polygon is smaller than a cell.
     factors : bool
         Return factor levels as strings rather than integers.
+    search_radius : float
+        For points and a raster with a single layer. If the value of the cell
+        of a point is missing, use the nearest cell that has a value and is
+        within this distance (in m if the raster has longitude/latitude
+        coordinates, otherwise in the unit of the crs). This adds the columns
+        "distance" and "cell".
+    wide : bool
+        For ``fun="table"`` and a single layer: return one row for each
+        geometry, and one column for each value.
     filename : str
     overwrite : bool
 
@@ -264,6 +338,15 @@ def extract(
         touches = y.type() == "lines"
 
     geo = y.type()
+    if search_radius > 0 and geo == "points":
+        return _extract_radius(x, y, float(search_radius), xy, id, bind, factors)
+    if isinstance(fun, str) and fun == "table" and geo != "points":
+        if layer is not None:
+            import warnings
+            warnings.warn("extract: argument 'layer' is ignored when fun='table'", stacklevel=2)
+        e = extract(x, y, weights=weights, exact=exact, touches=touches, small=small,
+                    factors=factors)
+        return _extract_table(x, y, e, na_rm, id, bind, wide or bind)
     if layer is not None:
         layer = _layer_for_each(x, y, layer)
     if fun is not None and geo != "points":

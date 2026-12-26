@@ -21,7 +21,7 @@ from typing import Any, Callable, List, Optional, Sequence, Union
 
 import numpy as np
 
-from ._helpers import messages, spatoptions
+from ._helpers import WOPT, messages, spatoptions, use_wopt
 from .._terra import SpatExtent, SpatOptions, SpatRaster, SpatVector
 
 # ---------------------------------------------------------------------------
@@ -219,7 +219,7 @@ def make_tiles(
     fname = filename.strip()
     if not fname:
         raise ValueError("make_tiles: filename cannot be empty")
-    opt = spatoptions(filename="", overwrite=overwrite)
+    opt = use_wopt(spatoptions(filename="", overwrite=overwrite), filename)
     buf = [int(buffer)]
     if isinstance(y, SpatRaster):
         ff = x.makeTiles(y, bool(extend), buf, bool(na_rm), fname, opt)
@@ -498,6 +498,9 @@ def tile_apply(
     -------
     SpatRaster
     """
+    if WOPT.get() is not None:
+        datatype = WOPT.get()["options"].get("datatype", datatype)
+
     if not isinstance(x, SpatRaster):
         raise TypeError("tile_apply: 'x' must be a SpatRaster")
     # SpatRaster.hasWindow() returns one bool per source (a vector); the
@@ -585,6 +588,9 @@ def tile_apply(
             if filename:
                 if os.path.exists(filename) and not overwrite:
                     raise FileExistsError(filename)
+                if WOPT.get() is not None and WOPT.get()["options"]:
+                    return write(_rast(out_files[0]), filename, overwrite=overwrite,
+                                 datatype=datatype)
                 shutil.copyfile(out_files[0], filename)
                 return _rast(filename)
             # Move out of tdir so the result survives the cleanup below.

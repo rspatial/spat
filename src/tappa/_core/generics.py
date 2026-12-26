@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 from typing import Any, List, Optional, Sequence, Union
 
-from ._helpers import messages
+from ._helpers import messages, set_options, use_wopt
 from .._terra import SpatExtent, SpatOptions, SpatRaster, SpatVector
 
 
@@ -20,9 +20,8 @@ def _opt(filename: str = "", **kw: Any) -> SpatOptions:
     opt = SpatOptions()
     if filename:
         opt.filenames = [filename]
-    for k, v in kw.items():
-        setattr(opt, k, v)
-    return opt
+    set_options(opt, kw)
+    return use_wopt(opt, filename)
 
 
 # ── Dimensions ───────────────────────────────────────────────────────────────
@@ -1008,6 +1007,7 @@ def _rotate_vect(
     longitude: float = 0.0,
     split: bool = True,
     left: bool = True,
+    normalize: bool = False,
 ) -> SpatVector:
     """
     Rotate the longitude of the coordinates, for data that go from 0 to 360 or
@@ -1023,7 +1023,13 @@ def _rotate_vect(
         only the nodes are moved, and these geometries become very wide.
     left : bool
         Rotate to the left (west).
+    normalize : bool
+        Make sure that the longitudes are between -180 and 180 after rotating.
     """
+    if normalize:
+        from .._wrap import wrap
+        x = _rotate_vect(x, longitude, split, left)
+        return wrap(x).normalize_longitude()._ptr
     if split:
         e = x.extent().vector
         if longitude < e[0] or longitude > e[1]:

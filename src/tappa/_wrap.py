@@ -16,6 +16,7 @@ import functools
 import inspect
 import os
 import re
+import textwrap
 from typing import Any, Callable, Dict, Iterable, List, Optional, TypeVar
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -159,6 +160,95 @@ def _args(args, kwargs, callback: Iterable[str], names) -> tuple:
     return args, kwargs
 
 
+# functions with argument "filename" that do not write a raster file
+_NO_WOPT = {"extract", "describe", "vector_layers", "vrt", "_write_vector", "write_vector",
+            "write_cdf", "write_cdf_sds"}
+
+_WOPT_DOC = (
+    "Options for writing *filename*, for example "
+    "``{\"datatype\": \"INT2S\", \"gdal\": [\"COMPRESS=DEFLATE\"]}``. You can set "
+    "\"datatype\", \"filetype\", \"gdal\" (creation options), \"names\" (of the layers), "
+    "\"NAflag\", \"scale\", \"offset\", \"metadata\" and \"statistics\"; and also the options for "
+    "computing in :func:`tappa.options`, such as \"memfrac\".")
+
+
+def _has_wopt(fn: Callable) -> bool:
+    return fn.__name__ not in _NO_WOPT and "filename" in inspect.signature(fn).parameters
+
+
+def _add_wopt(m: Callable, fn: Callable) -> Callable:
+    """Add argument *wopt* (options for writing files) to a method, if it has *filename*"""
+    if not _has_wopt(fn):
+        return m
+    from ._core._helpers import WOPT, _same_file, set_options
+    from ._terra import SpatOptions
+    sig = inspect.signature(fn)
+    default = sig.parameters["filename"].default
+    default = default if isinstance(default, str) else ""
+
+    @functools.wraps(m)
+    def w(self, *args, wopt=None, **kwargs):
+        if wopt is not None and not isinstance(wopt, dict):
+            raise TypeError("wopt must be a dict")
+        if not wopt and len(args) + len(kwargs) == 0:
+            return m(self)
+        pars = sig.bind_partial(self, *args, **kwargs).arguments
+        filename = pars.get("filename", default) or ""
+        if not wopt and not filename:
+            return m(self, *args, **kwargs)
+        outer = WOPT.get()
+        if not wopt and outer is not None and _same_file(filename, outer["filename"]):
+            # called by another method, for the same file
+            return m(self, *args, **kwargs)
+        wopt = wopt or {}
+        set_options(SpatOptions(), wopt)  # check them
+        exists = bool(filename) and os.path.exists(filename)
+        token = WOPT.set({"filename": filename, "options": wopt})
+        try:
+            out = m(self, *args, **kwargs)
+            if filename and hasattr(out, "nlyr") and hasattr(out, "write"):
+                # some methods, such as "shift", do not write the file
+                if not any(_same_file(i, filename) for i in out.sources) and \
+                        (exists or not os.path.exists(filename)):
+                    overwrite = pars.get("overwrite", pars.get("kw", {}).get("overwrite", False))
+                    out = out.write(filename, overwrite=bool(overwrite or wopt.get("overwrite")))
+        finally:
+            WOPT.reset(token)
+        names = wopt.get("names")
+        if names is not None and hasattr(out, "nlyr") and hasattr(out, "names"):
+            names = [names] if isinstance(names, str) else [str(i) for i in names]
+            if list(out.names) != names:
+                out = out.copy() if out is self else out
+                out.names = names
+                if filename:
+                    out.update(names=True)
+        return out
+
+    w._wopt = True  # type: ignore[attr-defined]
+    w.__doc__ = _wopt_doc(m.__doc__)
+    return w
+
+
+def _wopt_doc(doc: Optional[str]) -> Optional[str]:
+    """Describe *wopt* at the end of the list of parameters."""
+    if not doc:
+        return doc
+    text = textwrap.fill(_WOPT_DOC, 76, break_long_words=False, break_on_hyphens=False)
+    if re.search(r"^Parameters\n-+$", doc, flags=re.M):
+        new = "wopt : dict, optional\n" + textwrap.indent(text, "    ")
+        end = re.search(r"\n\n(?=[A-Z]\w+\n-+\n)", doc[doc.index("Parameters"):])
+        i = len(doc) if end is None else doc.index("Parameters") + end.start()
+        return doc[:i].rstrip() + "\n" + new + "\n" + doc[i:]
+    if re.search(r"^Args:$", doc, flags=re.M):
+        new = textwrap.indent("wopt: " + text.replace("\n", "\n    "), "    ")
+        start = doc.index("Args:") + 5
+        end = re.search(r"\n\n(?=\S)", doc[start:])
+        i = len(doc) if end is None else start + end.start()
+        return doc[:i].rstrip() + "\n" + new + "\n" + doc[i:]
+    return doc.rstrip() + "\n\nParameters\n----------\nwopt : dict, optional\n" + \
+        textwrap.indent(text, "    ")
+
+
 def method(fn: F, *, callback: Iterable[str] = ()) -> F:
     """
     Make a method from a _core function that has the object as first argument.
@@ -176,6 +266,7 @@ def method(fn: F, *, callback: Iterable[str] = ()) -> F:
         return wrap(out)
 
     m.__doc__ = _method_doc(fn)
+    m = _add_wopt(m, fn)
     m._core = fn  # type: ignore[attr-defined]
     return m  # type: ignore[return-value]
 
@@ -189,6 +280,7 @@ def plain(fn: F) -> F:
     def m(self, *args, **kwargs):
         return fn(self, *args, **kwargs)
 
+    m = _add_wopt(m, fn)
     m._core = fn  # type: ignore[attr-defined]
     return m  # type: ignore[return-value]
 
@@ -255,5 +347,9 @@ def _finish(cls: type) -> None:
         pars[0] = inspect.Parameter("self", inspect.Parameter.POSITIONAL_ONLY)
         # a positional-only first argument requires no other changes
         pars[0] = pars[0].replace(kind=inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        if getattr(m, "_wopt", False):
+            i = len(pars) - (pars[-1].kind == inspect.Parameter.VAR_KEYWORD)
+            pars.insert(i, inspect.Parameter(
+                "wopt", inspect.Parameter.KEYWORD_ONLY, default=None, annotation="Optional[dict]"))
         m.__signature__ = inspect.Signature(
             pars, return_annotation=inspect.signature(fn).return_annotation)

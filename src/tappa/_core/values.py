@@ -2,7 +2,7 @@
 values.py — read/write cell values, metadata, and geometry comparison.
 """
 from __future__ import annotations
-from typing import TYPE_CHECKING, Optional, Union, List
+from typing import TYPE_CHECKING, List, Optional, Sequence, Union
 import numpy as np
 
 from ._helpers import messages
@@ -110,7 +110,68 @@ def values(
     return arr
 
 
-def set_values(x: SpatRaster, v: Union[np.ndarray, List, float]) -> SpatRaster:
+def _replace_values(x: SpatRaster, v, cells, layer) -> SpatRaster:
+    """Change the values of some cells and/or layers"""
+    from ._helpers import _read_values
+    from .names import _cpp_layer_names
+
+    nc, nl = x.nrow() * x.ncol(), x.nlyr()
+    if layer is None:
+        layer = list(range(nl))
+    else:
+        nms, out = _cpp_layer_names(x), []
+        for i in [layer] if isinstance(layer, (str, int, np.integer)) else list(layer):
+            if isinstance(i, str):
+                if i not in nms:
+                    raise ValueError(f"set_values: there is no layer {i!r}")
+                i = nms.index(i)
+            if i != int(i) or not 0 <= i < nl:
+                raise ValueError(f"set_values: layer must be between 0 and {nl - 1}")
+            out.append(int(i))
+        layer = out
+        if len(set(layer)) < len(layer):
+            raise ValueError("set_values: there are duplicate layers")
+    if cells is None:
+        cells = np.arange(nc)
+    else:
+        cells = np.atleast_1d(np.asarray(cells, dtype=float)).ravel()
+        if not np.all((cells >= 0) & (cells < nc) & (cells == np.floor(cells))):
+            raise ValueError(f"set_values: cells must be between 0 and {nc - 1}")
+        cells = cells.astype(np.int64)
+
+    n, k = len(cells), len(layer)
+    v = np.asarray(v, dtype=float)
+    if n == 0 or k == 0:
+        return x.deepcopy()
+    if v.ndim == 2 and v.shape == (n, k):
+        v = v.T  # one column for each layer
+    elif v.size == n * k:
+        v = v.reshape(k, n)
+    elif v.size > 0 and n % v.size == 0:
+        # used for each layer
+        v = np.tile(np.resize(v.ravel(), n), (k, 1))
+    else:
+        raise ValueError(
+            f"set_values: cannot use {v.size} value(s) for {n} cell(s) and {k} layer(s)")
+
+    if x.hasValues:
+        new = _read_values(x).reshape(nl, nc)
+    else:
+        new = np.full((nl, nc), np.nan)
+    for i, j in enumerate(layer):
+        new[j, cells] = v[i]
+    # keep the categories, time, units, and other properties
+    y = messages(x.geometry(nl, True, True, True, True), "set_values")
+    y.setValues(new.ravel().tolist(), _opt())
+    return messages(y, "set_values")
+
+
+def set_values(
+    x: SpatRaster,
+    v: Union[np.ndarray, List, float],
+    cells: Optional[Union[int, Sequence[int], np.ndarray]] = None,
+    layer: Optional[Union[int, str, Sequence[Union[int, str]]]] = None,
+) -> SpatRaster:
     """
     Assign new cell values to a copy of *x*.
 
@@ -123,11 +184,20 @@ def set_values(x: SpatRaster, v: Union[np.ndarray, List, float]) -> SpatRaster:
         by ``values``, has one column per layer.  Anything else is
         flattened in row-major order and used layer by layer, so that
         (nrow, ncol) and (nlyr, nrow, ncol) arrays also work.
+    cells : int or array-like, optional
+        Only change these cells (0-based numbers); the other values are kept.
+        *v* can be a single value, have a value for each cell (that is used for
+        all layers), or be an array with one row for each cell and one column
+        for each layer.
+    layer : int, str, or list, optional
+        Only change these layers (0-based numbers, or names).
 
     Returns
     -------
     SpatRaster with new values.
     """
+    if cells is not None or layer is not None:
+        return _replace_values(x, v, cells, layer)
     from .rast import rast
     y = rast(x)
     opt = _opt()

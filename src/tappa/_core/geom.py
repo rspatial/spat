@@ -805,23 +805,56 @@ def force_ccw(x: SpatVector) -> SpatVector:
 
 # ── Centroids ─────────────────────────────────────────────────────────────────
 
-def centroids(x: SpatVector, inside: bool = False) -> SpatVector:
+def centroids(
+    x: SpatVector,
+    inside: bool = False,
+    correct: bool = False,
+    geoms: bool = True,
+    lonlat: bool = False,
+    data_frame: bool = False,
+) -> Any:
     """
     Geometric centroids of features (R ``terra::centroids``).
 
     Args:
         x: SpatVector (any geometry type).
-        inside: If True, return a ``point_on_surface``-style point that is
-            guaranteed to lie inside the geometry. If False (default),
-            return the geometric centroid (which may fall outside concave
-            polygons).
+        inside: If True, return a location that is guaranteed to be on the
+            geometry (inside polygons). If False (default), return the
+            centroid, which can be outside of a polygon.
+        correct: Only change the location of centroids that are not on the
+            geometry. They are moved to the nearest location on it; or, if
+            *inside* is True, to a location inside the polygon.
+        geoms: If False, return a single centroid for all geometries combined.
+        lonlat: Return longitude/latitude coordinates.
+        data_frame: Return a DataFrame with the coordinates.
 
     Returns:
         SpatVector of points, one per input feature, carrying the same
-        attributes.
+        attributes; or a pandas.DataFrame.
     """
-    out = x.centroid(bool(inside))
-    return messages(out, "centroids")
+    if not geoms:
+        x = messages(x.aggregate_nofield(False), "centroids")
+    if correct:
+        out = x.corrected_centroid(True, bool(inside))
+    elif inside:
+        out = x.point_on_surface(True)
+    else:
+        out = x.centroid(True)
+    out = messages(out, "centroids")
+    if lonlat:
+        crs = out.get_crs("wkt")
+        if not crs:
+            import warnings
+            warnings.warn("[centroids] the crs is not known; centroids are not transformed",
+                          stacklevel=2)
+        elif not out.isLonLat():
+            from .generics import _project_vector
+            out = _project_vector(out, "EPSG:4326")
+    if data_frame:
+        import pandas as pd
+        xy = out.coordinates()
+        return pd.DataFrame({"x": xy[0], "y": xy[1]})
+    return out
 
 
 # ── Predicates ────────────────────────────────────────────────────────────────

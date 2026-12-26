@@ -8,7 +8,7 @@ import os
 from typing import Any, List, Optional, Union
 
 from .._terra import SpatRaster, SpatVector, SpatOptions
-from ._helpers import messages, spatoptions
+from ._helpers import messages, set_options, spatoptions
 
 
 
@@ -65,9 +65,9 @@ def _write_raster(
         (uint8), etc.  By default terra selects it: ``"FLT4S"``, or an
         integer type for categorical, integer or boolean values.
     gdal : list of str, optional
-        GDAL creation options (e.g. ``["COMPRESS=LZW"]``).
+        GDAL creation options (e.g. ``["COMPRESS=DEFLATE"]``).
     **kwargs
-        Additional options forwarded to SpatOptions.
+        Other options, such as *names* and *NAflag*. See *wopt*.
 
     Returns
     -------
@@ -82,7 +82,8 @@ def _write_raster(
     if filetype:
         opt.filetype = filetype
     if gdal:
-        opt.gdal_options = gdal
+        set_options(opt, {"gdal": gdal})
+    set_options(opt, kwargs)
     xc = x.writeRaster(opt)
     messages(xc, "write")
     from .rast import rast

@@ -288,6 +288,18 @@ r.predict(m, lambda m, d: m.predict_proba(d), na_rm=True)
 `regress` uses all variables by default. Using a formula requires the `patsy`
 package. `write_cdf` requires `netCDF4`.
 
+## Writing files
+
+All methods that have argument `filename` also have `wopt`, with the options for
+writing the file. It is a `dict` instead of a `list`.
+
+```python
+r.crop(v, filename="a.tif", overwrite=True,
+       wopt={"datatype": "INT2S", "gdal": ["COMPRESS=DEFLATE"], "names": "elev"})
+```
+
+With `write` these can also be used directly: `r.write("a.tif", datatype="INT2S")`.
+
 ## Save and share objects
 
 All objects can be used with `pickle`, and therefore with `multiprocessing`,

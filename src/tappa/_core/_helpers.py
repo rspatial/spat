@@ -3,10 +3,80 @@
 from __future__ import annotations
 
 import warnings
+from contextvars import ContextVar
 from typing import Any, Optional, TYPE_CHECKING, Union
 
 if TYPE_CHECKING:
     import pandas as pd
+
+# The options for writing files (argument "wopt") of the method that is being
+# used: a dict with "filename" and "options". See _wrap.py
+WOPT: ContextVar = ContextVar("wopt", default=None)
+
+# options that affect how things are computed, not only how a file is written
+_COMPUTE = {"memfrac", "memmin", "memmax", "tempdir", "progress", "steps", "threads", "parallel",
+            "todisk", "verbose", "tolerance"}
+_WRITE = {"datatype", "filetype", "gdal", "names", "NAflag", "scale", "offset", "metadata",
+          "statistics", "overwrite"}
+
+
+def _as_list(v: Any) -> list:
+    if isinstance(v, (str, int, float)):
+        return [v]
+    return list(v)
+
+
+def set_options(opt: Any, options: dict) -> Any:
+    """Set options such as "datatype" or "gdal" (as in ``wopt``) in a SpatOptions"""
+    import os
+    bad = [k for k in options if k not in _WRITE and k not in _COMPUTE]
+    if bad:
+        raise TypeError(f"unknown option(s) for writing files: {', '.join(map(str, bad))}. "
+                        f"Use: {', '.join(sorted(_WRITE | _COMPUTE))}")
+    for k, v in options.items():
+        if v is None:
+            continue
+        if k == "gdal":
+            if isinstance(v, dict):
+                v = [f"{i}={j}" for i, j in v.items()]
+            opt.gdal_options = [str(i).replace(" ", "") for i in _as_list(v)]
+        elif k == "names":
+            opt.names = [str(i) for i in _as_list(v)]
+        elif k in ("scale", "offset"):
+            setattr(opt, k, [float(i) for i in _as_list(v)])
+        elif k == "metadata":
+            from .._methods.metadata import _parse_tags
+            # in the order that is used in C++: name, value, domain
+            opt.metadata = [f"{i[1]}_#_{i[2]}_#_{i[0]}" for i in _parse_tags(v, "")]
+        elif k in ("memmin", "memmax"):  # GB
+            setattr(opt, k, float(v) * 1024 ** 3 / 8 if v >= 0 else -1.0)
+        elif k == "tempdir":
+            v = os.path.abspath(os.path.expanduser(str(v)))
+            if not os.path.isdir(v):
+                raise ValueError(f"tempdir does not exist: {v}")
+            opt.tempdir = v
+        else:
+            setattr(opt, k, v)
+    return messages(opt, "wopt")
+
+
+def _same_file(a: Any, b: Any) -> bool:
+    import os
+    return isinstance(a, str) and isinstance(b, str) and \
+        os.path.expanduser(a.strip()) == os.path.expanduser(b.strip())
+
+
+def use_wopt(opt: Any, filename: Any = "") -> Any:
+    """
+    Apply the "wopt" argument of the method that is being used. Options for
+    writing are only used for the output file, not for intermediate results.
+    """
+    w = WOPT.get()
+    if w is None:
+        return opt
+    out = bool(filename) and _same_file(filename, w["filename"])
+    return set_options(opt, {k: v for k, v in w["options"].items() if out or k in _COMPUTE})
+
 
 def spatoptions(filename: str = "", overwrite: bool = False) -> "Any":
     """Create a SpatOptions and apply filename / overwrite settings."""
@@ -16,7 +86,7 @@ def spatoptions(filename: str = "", overwrite: bool = False) -> "Any":
         opt.filenames = [filename]
     if overwrite:
         opt.overwrite = True
-    return opt
+    return use_wopt(opt, filename)
 
 
 def messages(obj: Any, caller: str = "") -> Any:

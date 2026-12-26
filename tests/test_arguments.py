@@ -265,3 +265,199 @@ def test_text_inside():
         xy = pt.vect(np.array([ax.texts[0].get_position()]), type="points")
         assert bool(np.asarray(v.relate(xy, "contains")).any()) is inside
         plt.close("all")
+
+
+# ── freq ────────────────────────────────────────────────────────────────────
+
+def test_freq_categories(small):
+    f = pt.rast(nrows=2, ncols=2, vals=[1, 2, 2, 2]).set_levels(
+        pd.DataFrame({"id": [1, 2], "cov": ["a", "b"]}))
+    d = f.freq()
+    assert d["value"].tolist() == ["a", "b"] and d["count"].tolist() == [1, 3]
+    assert f.freq(value="b")["count"].tolist() == [3]
+    w = small[0].freq(bylayer=False, wide=True)
+    assert w.columns.tolist() == [1, 2, 3, 4] and w.values.tolist() == [[5, 11, 9, 3]]
+
+
+# ── extract(search_radius=), extract(fun="table") ───────────────────────────
+
+def test_extract_search_radius():
+    r = pt.rast(inst_ex_file("elev.tif"))
+    p = pt.vect(np.array([[5.75, 50.18], [6, 49.9], [6.52, 50.17], [9, 50]]), type="points", crs=r.crs)
+    e = r.extract(p, search_radius=5000)
+    assert list(e.columns) == ["ID", "elevation", "distance", "cell"]
+    assert e["elevation"].isna().tolist() == [True, False, True, True]
+    assert e["elevation"][1] == 432 and e["cell"][1] == 3261 and e["distance"][1] == 0
+    e = r.extract(p, search_radius=30000, xy=True)
+    assert e["elevation"].notna().tolist() == [True, True, False, False]
+    assert e["distance"][0] > 0
+    # the values are those of the cells returned
+    v = r.extract_xy(e[["x", "y"]].to_numpy()[:2])
+    assert v["elevation"].tolist() == e["elevation"].tolist()[:2]
+    with pytest.raises(ValueError, match="single layer"):
+        pt.rast([r, r]).extract(p, search_radius=5000)
+
+
+def test_extract_table():
+    r = (pt.rast(inst_ex_file("elev.tif")) / 200).floor()
+    v = pt.vect(inst_ex_file("lux.shp"))[[0, 1, 2]]
+    e = r.extract(v, fun="table")
+    assert list(e.columns) == ["ID", "elevation", "count"]
+    assert e.values.tolist() == [[0, 1, 28], [0, 2, 533], [1, 0, 2], [1, 1, 323], [1, 2, 69],
+                                 [2, 1, 279], [2, 2, 187]]
+    w = r.extract(v, fun="table", wide=True)
+    assert w[["count.0", "count.1", "count.2"]].values.tolist() == [[0, 28, 533], [2, 323, 69],
+                                                                    [0, 279, 187]]
+    x = r.extract(v, fun="table", exact=True)
+    np.testing.assert_allclose(x["count"][:2], [25.08499, 528.19615], rtol=1e-6)
+    b = r.extract(v, fun="table", bind=True)
+    assert "NAME_2" in b.columns and b["count.1"].tolist() == [28, 323, 279]
+    m = pt.rast([r, r])
+    m.names = ["a", "b"]
+    x = m.extract(v[[0, 1]], fun="table")
+    assert list(x.columns) == ["ID", "a", "b", "count"] and x["count"].tolist() == [28, 533, 2, 323, 69]
+
+
+# ── set_values(cells=, layer=) and rast(vals=) ──────────────────────────────
+
+def test_set_values_part():
+    r = pt.rast(nrows=3, ncols=3, nlyrs=2, vals=np.arange(1, 19), names=["a", "b"])
+    x = r.set_values([100, 200], cells=[0, 1])
+    assert x.values()[:3].tolist() == [[100, 100], [200, 200], [3, 12]]
+    assert r.values()[0].tolist() == [1, 10]  # not changed
+    x = r.set_values(99, cells=[0, 4], layer="b")
+    assert x.values()[:, 0].tolist() == list(range(1, 10))
+    assert x.values()[:, 1].tolist() == [99, 11, 12, 13, 99, 15, 16, 17, 18]
+    x = r.set_values([[-1, -3], [-2, -4]], cells=[0, 1])
+    assert x.values()[:2].tolist() == [[-1, -3], [-2, -4]]
+    x = r.set_values([np.nan], cells=8, layer=1)
+    assert np.isnan(x.values()[8, 1]) and x.values()[8, 0] == 9
+    x = r.set_values(np.arange(9), layer=1)
+    assert x.values()[:, 1].tolist() == list(range(9)) and x.names == ["a", "b"]
+    assert pt.rast(nrows=2, ncols=2).set_values(5, cells=0).values().ravel().tolist()[0] == 5
+    # other properties are kept
+    f = pt.rast(nrows=2, ncols=2, vals=[1, 2, 2, 2]).set_levels(
+        pd.DataFrame({"id": [1, 2], "cov": ["a", "b"]}))
+    assert f.set_values(1, cells=3).is_factor == [True]
+    for bad in (dict(cells=9), dict(cells=-1), dict(cells=0.5), dict(cells=0, layer=2),
+                dict(cells=0, layer="z"), dict(cells=0, layer=[0, 0])):
+        with pytest.raises(ValueError):
+            r.set_values(1, **bad)
+    with pytest.raises(ValueError, match="cannot use"):
+        r.set_values([1, 2], cells=[0, 1, 2])
+
+
+def test_rast_single_value():
+    r = pt.rast(nrows=2, ncols=2, nlyrs=2, vals=1)
+    assert r.values().tolist() == [[1, 1]] * 4
+
+
+# ── centroids and rotate of a SpatVector ────────────────────────────────────
+
+def test_centroids_arguments(lux):
+    a = pd.DataFrame(lux.centroids().crds(), columns=["x", "y"])
+    x = lux[[0, 1, 2]].centroids(correct=True, data_frame=True)
+    np.testing.assert_allclose(
+        x, [[6.009082, 50.07064], [6.127425, 49.86614], [5.886502, 49.80014]], rtol=1e-6)
+    x = lux.centroids(geoms=False)
+    assert x.nrow == 1
+    np.testing.assert_allclose(x.crds()[0], [6.093842, 49.77488], rtol=1e-6)
+    x = lux.project("EPSG:32632").centroids(lonlat=True)
+    assert x.is_lonlat
+    np.testing.assert_allclose(x.crds(), a, atol=0.001)
+    c = pt.vect(["POLYGON ((0 0, 10 0, 10 1, 1 1, 1 9, 10 9, 10 10, 0 10, 0 0))"], crs="EPSG:32632")
+    np.testing.assert_allclose(c.centroids().crds(), [[3.714286, 5]], rtol=1e-6)
+    np.testing.assert_allclose(c.centroids(correct=True).crds(), [[1, 5]])
+    np.testing.assert_allclose(c.centroids(correct=True, inside=True).crds(), [[0.5, 5]])
+    np.testing.assert_allclose(c.centroids(inside=True).crds(), [[0.5, 5]])
+
+
+def test_rotate_normalize():
+    v = pt.vect(["POLYGON ((200 0, 210 0, 210 10, 200 10, 200 0))",
+                 "POLYGON ((10 0, 20 0, 20 10, 10 10, 10 0))"], crs="EPSG:4326")
+    v = v.set_values(pd.DataFrame({"id": [1, 2]}))
+    x = v.rotate(0)
+    assert x.extent.vector[:2] == [-350, -150]
+    x = v.rotate(0, normalize=True)
+    assert x.values()["id"].tolist() == [1, 2]
+    np.testing.assert_allclose(x[0].extent.vector, [-160, -150, 0, 10])
+    np.testing.assert_allclose(x[1].extent.vector, [10, 20, 0, 10])
+
+
+# ── spat_sample ─────────────────────────────────────────────────────────────
+
+def test_sample_stratified():
+    np.random.seed(1)
+    r = pt.rast(nrows=20, ncols=20, crs="local", xmin=0, xmax=20, ymin=0, ymax=20,
+                vals=np.repeat([1, 2, 3, np.nan], 100), names="z")
+    s = r.spat_sample(10, "stratified", cells=True)
+    assert s["z"].value_counts().to_dict() == {1: 10, 2: 10, 3: 10}
+    assert s["cell"].is_unique
+    s = r.spat_sample(10, "stratified", each=False)
+    assert len(s) == 10 and set(s["z"].value_counts()) == {3, 4}
+    # only the cells with a weight larger than zero
+    w = pt.rast(r, vals=np.tile([1, 0, np.nan, 5], 100))
+    s = r.spat_sample(20, "stratified", weights=w, cells=True)
+    assert s["z"].value_counts().to_dict() == {1: 20, 2: 20, 3: 20}
+    assert set(s["cell"] % 4) == {0, 3}
+    n = (r.spat_sample(500, "stratified", weights=w, cells=True, replace=True)["cell"] % 4 == 3).mean()
+    assert 0.75 < n < 0.9  # 5/6
+    s = r.spat_sample(10, "stratified", weights=w, each=False)
+    assert len(s) == 10
+    with pytest.warns(UserWarning, match="fewer"):
+        assert len(r.spat_sample(60, "stratified", weights=w)) == 150
+    with pytest.warns(UserWarning, match="fewer"):
+        assert len(r.spat_sample(101, "stratified")) == 300
+    with pytest.raises(ValueError, match="stratified"):
+        r.spat_sample(5, weights=w)
+    with pytest.raises(ValueError, match="do not match"):
+        r.spat_sample(5, "stratified", weights=w.aggregate(2))
+    s = w.spat_sample(100, "weights", cells=True)
+    assert set(s["cell"] % 4) == {0, 3} and len(s) == 100
+
+
+def test_sample_exhaustive():
+    np.random.seed(1)
+    x = np.full(10000, np.nan)
+    x[[5, 77, 9000]] = [1, 2, 3]
+    r = pt.rast(nrows=100, ncols=100, vals=x, names="z")
+    s = r.spat_sample(3, na_rm=True, exhaustive=True)
+    assert sorted(s["z"]) == [1, 2, 3]
+    with pytest.warns(UserWarning, match="fewer"):
+        assert len(r.spat_sample(4, na_rm=True, exhaustive=True)) == 3
+    p = r.spat_sample(2, na_rm=True, as_points=True, cells=True)
+    assert p.nrow == 2 and list(p.values().columns) == ["cell", "z"]
+
+
+def test_sample_large_raster():
+    """Rasters for which not all cells are considered"""
+
+    np.random.seed(1)
+    r = pt.rast(nrows=5000, ncols=5000)  # no values
+    for crs, less in (("EPSG:4326", True), ("local", False)):
+        r.crs = crs
+        s = r.spat_sample(4000, xy=True, values=False, cells=True)
+        assert len(s) == 4000 and s["cell"].is_unique
+        # fewer cells near the poles
+        n = (s["y"].abs() > 60).mean()
+        assert abs(n - (0.134 if less else 0.333)) < 0.04
+
+
+# ── text(fit=True) ──────────────────────────────────────────────────────────
+
+def test_text_fit():
+    plt = pytest.importorskip("matplotlib.pyplot")
+    # a narrow part, and a wide part on the right
+    v = pt.vect(["POLYGON ((0 4, 60 4, 60 0, 80 0, 80 20, 60 20, 60 5, 0 5, 0 4))",
+                 "POLYGON ((0 10, 50 10, 50 20, 0 20, 0 10))"])
+    pos = {}
+    for fit in (False, True):
+        _, ax = plt.subplots()
+        ax.set_xlim(0, 80)
+        ax.set_ylim(0, 20)
+        v.text(["label", "b"], ax=ax, fit=fit)
+        pos[fit] = [t.get_position() for t in ax.texts]
+        plt.close("all")
+    assert pos[True][0][0] > 60
+    # this one did fit
+    assert pos[True][1] == pos[False][1] == (25, 15)

@@ -1606,6 +1606,77 @@ def _resolve_text_labels(
     return [str(v) for v in labels]
 
 
+def _fit_labels(x: SpatVector, artists: List[Any], ax: Any, border: float) -> None:
+    """Move labels that do not fit inside their polygon"""
+    from .._wrap import wrap
+    import tappa as pt
+
+    ax.figure.canvas.draw()  # the size of the text depends on the size of the map
+    to_data = ax.transData.inverted()
+    pad = 2 * border * ax.figure.dpi / 72
+    x = wrap(x).copy()
+    x.crs = "local"  # use planar geometry
+    for i, a in enumerate(artists):
+        e = a.get_window_extent()
+        (x0, y0), (x1, y1) = to_data.transform([(e.x0 - pad, e.y0 - pad), (e.x1 + pad, e.y1 + pad)])
+        box = pt.ext(min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)).as_polygons(crs="local")
+        p = x[[i]]
+        if not _contains(p, box):
+            a.set_position(_widest_location(p, a.get_position()))
+
+
+def _contains(a: Any, b: Any) -> bool:
+    return bool(np.asarray(a.relate(b, "contains")).any())
+
+
+def _widest_location(p: Any, start: Any) -> Any:
+    """
+    A central location in the widest part of a polygon: the centroid of what is
+    left after shrinking the polygon until its convex hull fits inside it.
+    """
+    import tappa as pt
+
+    def xy(v):
+        return tuple(float(i) for i in v.crds()[0][:2])
+
+    def area(v):
+        return np.asarray(v.expanse(transform=False), dtype=float)
+
+    outer = p.fill_holes()
+    if _contains(outer, p.hull("convex")):
+        c = p.centroids()
+        if _contains(p, c):
+            return xy(c)
+    low, high = 0.0, float(np.sqrt(area(p)[0] / np.pi))
+    tol = 0.05 * high
+    found = last = None
+    for _ in range(8):
+        if high - low <= tol:
+            break
+        mid = (low + high) / 2
+        b = p.buffer(-mid)
+        if b.nrow == 0 or not np.nansum(area(b)) > 0:
+            high = mid
+            continue
+        b = b.disagg()
+        last = b[[int(np.argmax(area(b)))]]
+        if _contains(outer, last.hull("convex")):
+            found, high = last, mid
+        else:
+            low = mid
+    inner = found if found is not None else last
+    out = start
+    if inner is not None:
+        for inside in (False, True):
+            c = inner.centroids(inside=inside)
+            if _contains(p, c):
+                out = xy(c)
+                break
+    if not _contains(p, pt.vect(np.array([out], dtype=float), type="points", crs="local")):
+        out = xy(p.centroids(inside=True))
+    return out
+
+
 def text(
     x: SpatVector,
     labels: Union[str, int, Sequence[Any], None] = None,
@@ -1615,6 +1686,7 @@ def text(
     hc: str = "white",
     hw: float = 0.1,
     inside: bool = False,
+    fit: bool = False,
     jitter: float = 0,
     **kwargs: Any,
 ) -> Any:
@@ -1638,6 +1710,8 @@ def text(
         hw: Halo (outline) line width in points.
         inside: Use a location that is inside the polygon (or on the line),
             also if the centroid is not.
+        fit: For polygons: if a label does not fit inside the polygon at its
+            initial location, move it to the widest part of the polygon.
         jitter: Random offset factor applied to each centroid (fraction of
             the data range), useful when many labels overlap. ``0`` (default)
             disables.
@@ -1698,9 +1772,14 @@ def text(
             _pe.Normal(),
         ]
 
+    artists = []
     for i, lab in enumerate(label_strs):
         artist = ax_.text(float(cx[i]), float(cy[i]), lab, **plot_kw)
         if path_effects is not None:
             artist.set_path_effects(path_effects)
+        artists.append(artist)
+
+    if fit and x.type() == "polygons" and len(artists) == x.nrow():
+        _fit_labels(x, artists, ax_, float(hw) if path_effects is not None else 0.0)
 
     return ax_

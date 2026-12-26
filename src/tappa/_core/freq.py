@@ -22,6 +22,7 @@ def _freq_apply_factor_labels(x: SpatRaster, df: "pd.DataFrame") -> "pd.DataFram
     if not any(ff):
         return df
     out = df.copy()
+    out["value"] = out["value"].astype(object)
     cgs = cats(x)
     for f in range(x.nlyr()):
         if not ff[f]:
@@ -342,8 +343,8 @@ def freq(
             pv = df.pivot(index="layer", columns="value", values="count").fillna(0)
             pv.columns.name = None
             return pv.reset_index()
-        pv = df.pivot(columns="value", values="count").fillna(0)
-        return pv
+        # a single row
+        return pd.DataFrame([df["count"].tolist()], columns=df["value"].tolist())
 
     df = df[df["count"].notna()]
     return df.reset_index(drop=True)

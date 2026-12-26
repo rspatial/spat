@@ -359,6 +359,8 @@ def rast(
         try:
             import numpy as np  # type: ignore
 
+            if np.ndim(vals) == 0:  # one value for all cells
+                vals = np.full(int(r.size()), float(vals))
             if isinstance(vals, np.ndarray):
                 flat = vals.astype("float64", copy=False).ravel(order="C")
                 data = flat.tolist()
