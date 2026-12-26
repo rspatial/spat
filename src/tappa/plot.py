@@ -1606,11 +1606,11 @@ def _resolve_text_labels(
     one per feature, mirroring R ``terra::text``."""
     n = int(x.nrow())
     if labels is None:
-        return [str(i + 1) for i in range(n)]
+        return [str(i) for i in range(n)]
     if isinstance(labels, (str, int)):
         try:
-            from .values import vect_values
-            df = vect_values(x)
+            from .values import values
+            df = values(x)
         except Exception:
             df = None
         cols = list(df.columns) if df is not None and hasattr(df, "columns") else []
@@ -1649,7 +1649,7 @@ def text(
         x: SpatVector (any geometry type). Labels are placed at centroids.
         labels: What to label features with. May be:
 
-            * ``None`` — feature index (1-based, matching R).
+            * ``None`` — feature index (0-based).
             * column name (``str``) or column index (``int``) — values from
               that attribute column.
             * sequence — used as-is (must have ``nrow(x)`` entries).

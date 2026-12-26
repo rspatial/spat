@@ -81,7 +81,7 @@ def setLevels(x: SpatRaster, value: Union[List, Any], active: int = 1) -> SpatRa
     value : DataFrame or list of DataFrames
         Lookup table(s) with columns [value_id, label, ...].
     active : int
-        Which column (1-based) is the active label column.
+        Index (0-based) of the active label column. Column 0 has the IDs.
 
     Returns
     -------
@@ -148,7 +148,7 @@ def setCats(
     value : pandas.DataFrame
         Lookup table with at least two columns: integer IDs and labels.
     active : int
-        Which label column (1-based offset past the ID column) is active.
+        Index (0-based) of the active label column. Column 0 has the IDs.
 
     Returns
     -------

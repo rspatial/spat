@@ -133,7 +133,7 @@ def match_rast(
     nomatch: float = float("nan"),
 ) -> SpatRaster:
     """
-    Return the position of each cell's value in *table*.
+    Return the (0-based) position of each cell's value in *table*.
 
     Parameters
     ----------
@@ -157,7 +157,7 @@ def match_rast(
         out = np.full_like(v, nomatch, dtype=float)
         for idx, t in enumerate(table_np):
             mask = v == t
-            out[mask] = idx + 1
+            out[mask] = idx
         return out
 
     return app(x, _match)

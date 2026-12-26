@@ -95,7 +95,7 @@ def test_init_cell_sequential():
     ncell = r.nrow() * r.ncol()
     assert len(vals) == ncell
     assert np.all(np.diff(vals) == 1.0), "init('cell') values are not sequential"
-    assert vals[0] in (0.0, 1.0), f"Unexpected first cell index: {vals[0]}"
+    assert vals[0] == 0, f"Unexpected first cell index: {vals[0]}"
     assert vals[-1] == vals[0] + ncell - 1
 
 
@@ -202,17 +202,17 @@ def test_which_lyr_first_always_true():
 def test_selectRange_by_classify():
     """
     selectRange(c(r, r*2, r*3), idx):
-      idx==1 → layer 1 (r values), idx==2 → layer 2 (r*2 values).
+      idx==0 → layer 0 (r values), idx==1 → layer 1 (r*2 values).
     """
     r = _make_r()
     v = _vals(r)
-    rcl = [[-np.inf, 40.0, 1.0], [40.0, np.inf, 2.0]]
+    rcl = [[-np.inf, 40.0, 0.0], [40.0, np.inf, 1.0]]
     idx = classify(r, rcl)
     idx_v = _vals(idx)
     stk3 = _stack(r, r * 2, r * 3)
     sr = selectRange(stk3, idx)
     sr_v = _vals(sr)
-    expected = np.where(idx_v == 1, v, 2.0 * v)
+    expected = np.where(idx_v == 0, v, 2.0 * v)
     np.testing.assert_array_almost_equal(sr_v, expected)
 
 

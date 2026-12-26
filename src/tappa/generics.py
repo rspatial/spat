@@ -576,9 +576,22 @@ def selectRange(
     filename: str = "",
     **kw: Any,
 ) -> SpatRaster:
-    """Select values from a range of layers — like R ``selectRange()``."""
+    """
+    Select values from a range of layers — like R ``selectRange()``.
+
+    Parameters
+    ----------
+    x : SpatRaster
+    y : SpatRaster
+        Cell values are the (0-based) index of the first layer to select.
+    z : int
+        Number of layers to select.
+    repint : int
+        Interval at which the selection is repeated.
+    """
     opt = _opt(filename, **kw)
-    x = x.selRange(y, z, repint, opt)
+    y = messages(y.arith_numb([1.0], "+", False, False, SpatOptions()), "selectRange")
+    x = x.selRange(y, z, repint, opt)  # 1-based in C++
     return messages(x, "selectRange")
 
 

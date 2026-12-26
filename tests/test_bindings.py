@@ -229,10 +229,10 @@ def test_nodes(lux):
 def test_shared_paths(lux):
     d = pt.values(pt.shared_paths(lux))
     assert len(d) == 23
-    np.testing.assert_array_equal(d.iloc[:3], [[1, 2], [1, 4], [1, 5]])
+    np.testing.assert_array_equal(d.iloc[:3], [[0, 1], [0, 3], [0, 4]])
     d = pt.values(pt.shared_paths(lux[0:3], lux[3:6]))
     np.testing.assert_array_equal(
-        d, [[1, 1], [1, 2], [2, 1], [2, 2], [2, 3], [3, 2]])
+        d, [[0, 0], [0, 1], [1, 0], [1, 1], [1, 2], [2, 1]])
 
 
 def test_voronoi_from_polygons(lux):

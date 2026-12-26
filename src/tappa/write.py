@@ -96,7 +96,7 @@ def update(
     extent: bool = False,
     cells: Optional[List[Union[int, float]]] = None,
     values: Optional[List[Union[int, float]]] = None,
-    layer: Union[int, List[int]] = 0,
+    layer: Optional[Union[int, List[int]]] = None,
 ) -> SpatRaster:
     """
     Update metadata or cell values of a file-backed SpatRaster on disk.
@@ -115,15 +115,15 @@ def update(
     extent : bool
         Update the geotransform / extent in the file to match *x*.
     cells : list of int, optional
-        Cell numbers to update (1-indexed).  Must be used together with
+        Cell numbers to update (0-based).  Must be used together with
         *values*.
     values : list of float, optional
         New values for the specified *cells*.  A single value is recycled,
         one value per cell is applied to all target layers, or
         ``len(cells) * len(layer)`` values can be given in layer-major order.
-    layer : int or list of int
-        Layer(s) to update when writing cell values.  ``0`` (default) means
-        all layers.  Positive integers select specific layers (1-indexed).
+    layer : int or list of int, optional
+        Layer(s) to update when writing cell values (0-based).  All layers
+        are updated if this is ``None`` (the default).
 
     Returns
     -------
@@ -140,16 +140,14 @@ def update(
         cells_arr = np.asarray(cells, dtype=float)
         vals_arr = np.asarray(values, dtype=float).ravel()
 
-        if isinstance(layer, (list, tuple, np.ndarray)):
-            layers_list = [int(l) - 1 for l in layer]
+        if layer is None:
+            layers_list = []  # all layers
         else:
-            layer = int(layer)
-            if layer > 0:
-                layers_list = [layer - 1]
-            else:
-                layers_list = []
+            layers_list = [int(i) for i in np.atleast_1d(layer)]
+            if not layers_list or min(layers_list) < 0 or max(layers_list) >= x.nlyr():
+                raise IndexError(f"update: layer must be between 0 and {x.nlyr() - 1}")
 
-        cells_cpp = (cells_arr - 1).tolist()
+        cells_cpp = np.atleast_1d(cells_arr).tolist()
         vals_cpp = vals_arr.tolist()
         layers_cpp = [int(l) for l in layers_list]
 

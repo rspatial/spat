@@ -45,7 +45,8 @@ def _vect_geom_matrix(x: Any, geom_type: str, crs: str) -> SpatVector:
     """Build a SpatVector of lines or polygons from a
     ``[id, part, x, y(, hole)(, z)]`` matrix — analogue of R ``terra::vect(matrix, type=...)``.
 
-    Hole flags default to 0. Six columns are ``id, part, x, y, hole, z``.
+    Holes are numbered from 1; use 0 (the default) for nodes that are not in a hole.
+    Six columns are ``id, part, x, y, hole, z``.
     """
     import numpy as np
 
@@ -63,9 +64,9 @@ def _vect_geom_matrix(x: Any, geom_type: str, crs: str) -> SpatVector:
     xs = arr[:, 2].tolist()
     ys = arr[:, 3].tolist()
     if arr.shape[1] >= 5:
-        holes = [bool(h) for h in arr[:, 4]]
+        holes = arr[:, 4].astype(int).tolist()  # hole number; 0 if not a hole
     else:
-        holes = [False] * arr.shape[0]
+        holes = [0] * arr.shape[0]
     zs = arr[:, 5].tolist() if arr.shape[1] == 6 else []
 
     v = SpatVector()

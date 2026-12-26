@@ -703,8 +703,8 @@ def shared_paths(
             paths are found among the geometries within ``x`` itself.
 
     Returns:
-        SpatVector of lines with attributes ``id1`` and ``id2`` identifying
-        which input geometries share each path.
+        SpatVector of lines with attributes ``id1`` and ``id2``, the 0-based
+        indices of the input geometries that share each path.
     """
     if y is None:
         x = x.shared_paths(True)
@@ -717,6 +717,12 @@ def shared_paths(
         d = _getSpatDF(x.df)
         order = d.sort_values(["id1", "id2"], kind="stable").index
         x = messages(x.subset_rows([int(i) for i in order]), "sharedPaths")
+    if x.nrow() > 0:
+        from ._helpers import _getSpatDF
+        from .values import set_values
+        d = _getSpatDF(x.df)
+        d[["id1", "id2"]] -= 1  # 1-based in C++
+        x = set_values(x, d)
     return x
 
 

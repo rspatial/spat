@@ -204,7 +204,7 @@ def sds(
     *args : SpatRaster
         Additional rasters when *x* is a SpatRaster.
     ids : list of int, optional
-        Sub-dataset IDs to open from a file (1-based, like R).
+        Sub-dataset IDs to open from a file (0-based).
     opts : list of str, optional
         GDAL open options.
     noflip : bool
@@ -234,7 +234,7 @@ def sds(
 
     # ── from file path ────────────────────────────────────────────────────────
     if isinstance(x, str):
-        _ids = [int(i) - 1 for i in (ids or [0])]
+        _ids = [int(i) for i in (ids or [0])]
         use_ids = bool(ids)
         _opts = list(opts or [])
         _domains = list(domains or [""])

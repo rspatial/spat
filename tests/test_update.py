@@ -29,7 +29,7 @@ class TestUpdateValues:
         f = str(tmp_path / "r1.tif")
         x = write(r, f)
 
-        update(x, cells=[1, 50, 100], values=[999, 888, 777])
+        update(x, cells=[0, 49, 99], values=[999, 888, 777])
         y = rast(f)
         v = values(y)
         assert v[0, 0] == 999
@@ -44,7 +44,7 @@ class TestUpdateValues:
         f = str(tmp_path / "r2.tif")
         x = write(r, f, datatype="FLT4S")
 
-        update(x, cells=[1, 13], values=[-5, -10])
+        update(x, cells=[0, 12], values=[-5, -10])
         y = rast(f)
         v = values(y)
         assert np.all(v[0, :] == -5)
@@ -58,7 +58,7 @@ class TestUpdateValues:
         f = str(tmp_path / "r3.tif")
         x = write(r, f, datatype="FLT4S")
 
-        update(x, cells=[1, 25], values=[0, 0], layer=2)
+        update(x, cells=[0, 24], values=[0, 0], layer=1)
         y = rast(f)
         v = values(y)
         assert list(v[0, :])  == [1, 0, 51]
@@ -71,7 +71,7 @@ class TestUpdateValues:
         f = str(tmp_path / "r4.tif")
         x = write(r, f, datatype="FLT4S")
 
-        update(x, cells=[1, 2], values=[100, 200, 300, 400])
+        update(x, cells=[0, 1], values=[100, 200, 300, 400])
         y = rast(f)
         v = values(y)
         assert list(v[0, :]) == [100, 300]
@@ -84,7 +84,7 @@ class TestUpdateValues:
         f = str(tmp_path / "r5.tif")
         x = write(r, f, datatype="FLT4S")
 
-        update(x, cells=[1, 2, 3, 4, 5], values=[0])
+        update(x, cells=[0, 1, 2, 3, 4], values=[0])
         y = rast(f)
         v = values(y)
         assert np.all(v[:5, 0] == 0)
@@ -97,7 +97,7 @@ class TestUpdateValues:
         f = str(tmp_path / "r6.tif")
         x = write(r, f, datatype="FLT4S")
 
-        update(x, cells=[1, 13], values=[float("nan"), float("nan")])
+        update(x, cells=[0, 12], values=[float("nan"), float("nan")])
         y = rast(f)
         v = values(y)
         assert math.isnan(v[0, 0])
@@ -154,7 +154,7 @@ class TestUpdateInMemory:
         r = setValues(r, list(range(1, 26)))
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
-            update(r, cells=[1], values=[99])
+            update(r, cells=[0], values=[99])
             assert any("in-memory" in str(warning.message) for warning in w)
 
     def test_in_memory_meta_warns(self):

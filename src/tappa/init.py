@@ -60,7 +60,7 @@ def init(
                 f"Choose from {sorted(_INIT_STRINGS)}."
             )
         y = rast(x, nlyrs=1)
-        xc = y.initf(fun, True, opt)
+        xc = y.initf(fun, False, opt)  # False: count from 0
         return messages(xc, "init")
 
     if callable(fun):

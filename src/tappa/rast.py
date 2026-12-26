@@ -69,7 +69,7 @@ def _rast_from_matrix(
 def _rast_from_file(
     path: str,
     *,
-    subds: Union[int, str] = 0,
+    subds: Optional[Union[int, str]] = None,
     drivers: Optional[List[str]] = None,
     opts: Optional[List[str]] = None,
     noflip: bool = False,
@@ -94,11 +94,13 @@ def _rast_from_file(
     if isinstance(subds, str):
         subds_idx = -1
         subname: List[str] = [subds]
-    elif subds < 1:
+    elif subds is None:
         subds_idx = -1
         subname = []
     else:
-        subds_idx = subds - 1
+        subds_idx = int(subds)
+        if subds_idx < 0:
+            raise ValueError("rast: subds must be a name or a number >= 0")
         subname = []
 
     r = SpatRaster(
@@ -120,7 +122,7 @@ def _rast_from_file(
 def rast(
     x: Any = None,
     *,
-    subds: Union[int, str] = 0,
+    subds: Optional[Union[int, str]] = None,
     nrows: int = 180,
     ncols: int = 360,
     nlyrs: int = 1,
@@ -143,7 +145,7 @@ def rast(
     a global lon/lat grid when CRS is omitted.
 
     **From a file path** (``x`` is ``str``): open with GDAL.  Use *subds* to
-    select a subdataset by 1-based index or name (e.g. ``subds='t2m'``).
+    select a subdataset by 0-based index or name (e.g. ``subds='t2m'``).
     Set *md* to ``True`` or ``False`` to control multidimensional handling
     for NetCDF files (``None`` lets terra decide).
 

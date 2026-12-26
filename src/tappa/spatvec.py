@@ -76,8 +76,9 @@ def geom(
     Returns
     -------
     numpy.ndarray, list of str, or list depending on arguments.
-    When Z is present the matrix has six columns:
-    ``geom, part, x, y, hole, z``.
+    The matrix has columns ``geom, part, x, y, hole`` (and ``z`` if present).
+    ``geom`` and ``part`` are 0-based.  ``hole`` is 0 for nodes that are not
+    part of a hole; the holes of a part are numbered from 1.
     """
     if hex:
         return list(x.hex())
@@ -96,6 +97,7 @@ def geom(
     arr = np.full((max_len, n_cols), float("nan"))
     for i, col in enumerate(raw):
         arr[:len(col), i] = col
+    arr[:, :2] -= 1  # 1-based in C++
     col_names = ["geom", "part", "x", "y", "hole", "z"][:n_cols]
     if as_df:
         try:
