@@ -460,7 +460,7 @@ def nearest(
         z = _vector(x._ptr.near_within(method), "nearest")
         if z.is_points:
             d = z.values()
-            to = d.iloc[:, 0].to_numpy(dtype=int)
+            to = (d["to_id"] if "to_id" in d else d.iloc[:, 0]).to_numpy(dtype=int)
             xy = np.asarray(x.crds())
             return make(pd.DataFrame({
                 "from_id": range(len(to)), "from_x": xy[:, 0], "from_y": xy[:, 1], "to_id": to,
