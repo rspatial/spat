@@ -8,7 +8,7 @@ from typing import Callable, List, Optional, Union
 import numpy as np
 
 from ._terra import SpatRaster, SpatOptions
-from ._helpers import messages, spatoptions
+from ._helpers import messages, spatoptions, _read_values
 
 
 _CPP_FUNS = {
@@ -79,7 +79,7 @@ def app(
 
     nr, nc = x.nrow(), x.ncol()
     nl = x.nlyr()
-    v = np.array(x.readValues(0, nr, 0, nc), dtype=float).reshape(nr * nc, nl, order='F')
+    v = _read_values(x).reshape(nr * nc, nl, order='F')
     result = np.apply_along_axis(fn, 1, v)
     if result.ndim == 1:
         result = result.reshape(-1, 1)
@@ -135,7 +135,7 @@ def lapp(
     nl = x.nlyr()
     from .names import _cpp_layer_names
     nms = _cpp_layer_names(x)
-    v = np.array(x.readValues(0, nr, 0, nc), dtype=float).reshape(nr * nc, nl, order='F')
+    v = _read_values(x).reshape(nr * nc, nl, order='F')
 
     if usenames:
         layer_kwargs = {nms[i]: v[:, i] for i in range(nl)}
@@ -238,7 +238,7 @@ def tapp(
         groups.setdefault(g, []).append(i)
 
     nr, nc = x.nrow(), x.ncol()
-    v_full = np.array(x.readValues(0, nr, 0, nc), dtype=float).reshape(nr * nc, nl, order='F')
+    v_full = _read_values(x).reshape(nr * nc, nl, order='F')
 
     parts = []
     for g in dict.fromkeys(index):
@@ -286,8 +286,8 @@ def xapp(
     nr, nc = x.nrow(), x.ncol()
     nlx = x.nlyr()
     nly = y.nlyr()
-    vx = np.array(x.readValues(0, nr, 0, nc), dtype=float).reshape(nr * nc, nlx, order='F')
-    vy = np.array(y.readValues(0, nr, 0, nc), dtype=float).reshape(nr * nc, nly, order='F')
+    vx = _read_values(x).reshape(nr * nc, nlx, order='F')
+    vy = _read_values(y).reshape(nr * nc, nly, order='F')
     result = np.array([fun(vx[i], vy[i]) for i in range(nr * nc)], dtype=float)
     if result.ndim == 1:
         result = result.reshape(-1, 1)

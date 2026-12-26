@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Callable, Optional, Union
 
 from ._terra import SpatRaster, SpatOptions
-from ._helpers import messages, spatoptions
+from ._helpers import messages, spatoptions, _read_values
 
 _cpp_zonal = SpatRaster.zonal  # captured before any monkey-patching
 
@@ -104,7 +104,7 @@ def zonal(
         # result is a SpatRaster; extract via C++ route
         nr, nc_ = result.nrow(), result.ncol()
         import numpy as np
-        vals = np.array(result.readValues(0, nr, 0, nc_), dtype=float)
+        vals = _read_values(result)
         from .names import _cpp_layer_names
         nms = _cpp_layer_names(result)
         df = pd.DataFrame(vals.reshape(nr * nc_, len(nms)), columns=nms)

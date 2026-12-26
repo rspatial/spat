@@ -62,7 +62,7 @@ def _rast_from_matrix(
         ymax=ymax,
         crs=crs,
         extent=None,
-        vals=arr.ravel(order="F"),
+        vals=arr.ravel(order="C"),  # cell values are row-major
     )
 
 

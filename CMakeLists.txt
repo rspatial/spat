@@ -120,3 +120,7 @@ target_compile_definitions(_terra PRIVATE
 set_target_properties(_terra PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/tappa"
 )
+
+# Install the extension into the wheel.  Without this, regular (non-editable)
+# installs lack _terra, because the in-tree binary is excluded via .gitignore.
+install(TARGETS _terra LIBRARY DESTINATION tappa)

@@ -104,7 +104,7 @@ def test_patches_3x4_values_d4():
     except TypeError:
         pytest.skip("patches() does not support values= parameter yet")
     v = _vals(p)
-    np.testing.assert_array_equal(v, [1, 1, 2, 2, 1, 2, 2, 4, 5, 5, 4, 4])
+    np.testing.assert_array_equal(v, [1, 1, 2, 2, 1, 2, 2, 3, 4, 4, 3, 3])
 
 
 def test_patches_3x4_values_d8():

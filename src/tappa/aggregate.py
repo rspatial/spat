@@ -6,7 +6,7 @@ from typing import Any, Callable, List, Optional, Union
 import numpy as np
 
 from ._terra import SpatRaster, SpatVector
-from ._helpers import messages, spatoptions
+from ._helpers import messages, spatoptions, _read_values
 
 _cpp_rast_aggregate = SpatRaster.aggregate  # captured before monkey-patching
 _cpp_vect_aggregate = SpatVector.aggregate  # captured before monkey-patching
@@ -73,7 +73,7 @@ def _aggregate_rast(
     # Fallback: manual aggregation
     nr, nc = x.nrow(), x.ncol()
     nl = x.nlyr()
-    vals = np.array(x.readValues(0, nr, 0, nc), dtype=float).reshape(nr * nc, nl, order='F')
+    vals = _read_values(x).reshape(nr * nc, nl, order='F')
     new_nr = max(1, nr // fact_r)
     new_nc = max(1, nc // fact_c)
 

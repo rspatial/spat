@@ -192,8 +192,8 @@ def focal(
     if not callable(fun):
         raise ValueError(f"Unknown focal function: {fun!r}")
 
-    opt = _opt()
-    fv = x.focalValues(wmat, fillvalue, 0, x.nrow(), opt)
+    from .values import focalValues
+    fv = focalValues(x, wmat, 0, x.nrow(), fillvalue)
     nr, nc_ = x.nrow(), x.ncol()
     n_w = wmat[0] * wmat[1]
     fv_np = np.array(fv, dtype=float).reshape(nr * nc_, n_w)
@@ -201,7 +201,7 @@ def focal(
 
     from .rast import rast
     out = rast(x)
-    out.setValues(result.tolist(), opt)
+    out.setValues(result.tolist(), _opt())
     return out
 
 

@@ -8,7 +8,7 @@ from typing import Any, List, Optional, Sequence, Union
 import numpy as np
 
 from ._terra import SpatRaster, SpatOptions
-from ._helpers import messages, spatoptions
+from ._helpers import messages, spatoptions, _read_values
 
 
 def _opt() -> SpatOptions:
@@ -72,7 +72,7 @@ def col_sums(x: SpatRaster, na_rm: bool = False) -> np.ndarray:
     """
     nr, nc = x.nrow(), x.ncol()
     nl = x.nlyr()
-    vals = np.array(x.readValues(0, nr, 0, nc), dtype=float).reshape(nr * nc, nl, order='F')
+    vals = _read_values(x).reshape(nr * nc, nl, order='F')
     vals_3d = vals.reshape(nr, nc, nl)
     if na_rm:
         return np.nansum(vals_3d, axis=0)
@@ -116,7 +116,7 @@ def col_means(x: SpatRaster, na_rm: bool = False) -> np.ndarray:
     """
     nr, nc = x.nrow(), x.ncol()
     nl = x.nlyr()
-    vals = np.array(x.readValues(0, nr, 0, nc), dtype=float).reshape(nr * nc, nl, order='F')
+    vals = _read_values(x).reshape(nr * nc, nl, order='F')
     vals_3d = vals.reshape(nr, nc, nl)
     if na_rm:
         return np.nanmean(vals_3d, axis=0)

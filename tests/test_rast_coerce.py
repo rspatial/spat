@@ -20,7 +20,7 @@ def test_rast_from_matrix():
     assert ri.xmax() == 6.0
     assert ri.ymin() == 0.0
     assert ri.ymax() == 6.0
-    got = np.array(ri.readValues(0, 6, 0, 6), dtype=float).reshape(6, 6, order="F")
+    got = np.array(ri.readValues(0, 6, 0, 6), dtype=float).reshape(6, 6)
     np.testing.assert_array_equal(got, mi)
 
 

@@ -5,7 +5,10 @@ from __future__ import annotations
 import warnings
 from typing import Any, Union
 
-__all__ = ["messages", "characterCRS", "_getSpatDF", "_makeSpatDF", "spatoptions"]
+__all__ = [
+    "messages", "characterCRS", "_getSpatDF", "_makeSpatDF", "spatoptions",
+    "_read_values",
+]
 
 
 def spatoptions(filename: str = "", overwrite: bool = False) -> "Any":
@@ -36,6 +39,26 @@ def messages(obj: Any, caller: str = "") -> Any:
         raise RuntimeError(f"{prefix}{obj.getError()}")
 
     return obj
+
+
+def _read_values(x: Any) -> Any:
+    """
+    Read all cell values of a SpatRaster as a flat float array, layer by layer
+    and row-major within each layer.
+
+    File-backed rasters must be opened with ``readStart()`` before the C++
+    ``readValues()`` / ``focalValues()`` can be used.
+    """
+    import numpy as np
+
+    x.readStart()
+    try:
+        messages(x, "readStart")
+        v = x.readValues(0, x.nrow(), 0, x.ncol())
+    finally:
+        x.readStop()
+    messages(x, "readValues")
+    return np.array(v, dtype=float)
 
 
 def _getSpatDF(sdf: Any) -> "Optional[pd.DataFrame]":

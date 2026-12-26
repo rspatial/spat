@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional, Union, List
 import numpy as np
 
+from ._helpers import messages
 from ._terra import SpatRaster, SpatVector, SpatExtent, SpatOptions
 
 if TYPE_CHECKING:
@@ -155,7 +156,10 @@ def _set_values_rast(x: SpatRaster, v: Union[np.ndarray, List, float]) -> SpatRa
     x : SpatRaster
         Template raster (geometry is preserved).
     v : array-like or scalar
-        Values to assign.  Shape must match ncell × nlyr.
+        Values to assign.  A 2-D array of shape (ncell, nlyr), as returned
+        by :func:`values`, has one column per layer.  Anything else is
+        flattened in row-major order and used layer by layer, so that
+        (nrow, ncol) and (nlyr, nrow, ncol) arrays also work.
 
     Returns
     -------
@@ -170,9 +174,12 @@ def _set_values_rast(x: SpatRaster, v: Union[np.ndarray, List, float]) -> SpatRa
         n = x.nrow() * x.ncol() * x.nlyr()
         _cpp_setValues(y, [val] * n, opt)
     else:
-        flat = np.asarray(v, dtype=float).ravel()
+        arr = np.asarray(v, dtype=float)
         nc = x.nrow() * x.ncol()
         nl = x.nlyr()
+        # (ncell, nlyr) matrix, as returned by values(): one column per layer
+        order = "F" if arr.shape == (nc, nl) else "C"
+        flat = arr.ravel(order=order)
         need = nc * nl
         if len(flat) < need:
             flat = np.resize(flat, need)
@@ -215,7 +222,13 @@ def focalValues(
     if isinstance(w, (int, float)):
         w = [int(w), int(w)]
     opt = _opt()
-    m = x.focalValues(w, fill, max(0, row), nrows, opt)
+    x.readStart()  # required for file-backed rasters
+    try:
+        messages(x, "readStart")
+        m = x.focalValues(w, fill, max(0, row), nrows, opt)
+    finally:
+        x.readStop()
+    messages(x, "focalValues")
     arr = np.array(m, dtype=float).reshape(-1, int(w[0]) * int(w[1]))
     return arr
 

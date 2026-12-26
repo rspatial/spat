@@ -7,7 +7,7 @@ from typing import Optional, Union
 import numpy as np
 
 from ._terra import SpatRaster, SpatVector, SpatExtent, SpatOptions
-from ._helpers import messages, characterCRS
+from ._helpers import messages, characterCRS, _read_values
 
 
 def _opt() -> SpatOptions:
@@ -217,7 +217,7 @@ def asArray(x: SpatRaster, na_value: float = float("nan")) -> np.ndarray:
     """
     nr, nc = x.nrow(), x.ncol()
     nl = x.nlyr()
-    v = np.array(x.readValues(0, nr, 0, nc), dtype=float)
+    v = _read_values(x)
     arr = v.reshape(nr * nc, nl, order='F').T.reshape(nl, nr, nc)
     if not np.isnan(na_value):
         arr = np.where(np.isnan(arr), na_value, arr)
@@ -244,7 +244,7 @@ def asMatrix(
     if isinstance(x, SpatExtent):
         return np.array([[x.xmin, x.xmax], [x.ymin, x.ymax]])
     nr, nc = x.nrow(), x.ncol()
-    v = np.array(x.readValues(0, nr, 0, nc), dtype=float)
+    v = _read_values(x)
     return v[:nr * nc].reshape(nr, nc)
 
 
@@ -291,7 +291,7 @@ def asDataFrame(
     from .names import _cpp_layer_names
     nms = _cpp_layer_names(x)
 
-    v = np.array(x.readValues(0, nr, 0, nc), dtype=float).reshape(nr * nc, nl, order='F')
+    v = _read_values(x).reshape(nr * nc, nl, order='F')
 
     col_data: dict = {}
     if cells:
