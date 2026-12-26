@@ -29,11 +29,15 @@ Please try it, and report any bugs you find or suggestions you may have.
 
 ---
 
-## Windows installation
 
-To install from source on Windows use (WSL)[https://learn.microsoft.com/en-us/windows/wsl/about].
+## Installation
 
-## Linux installation
+`pip install spat`
+
+
+## Installation from source 
+
+### Linux
 
 ```bash
 # Debian / Ubuntu
@@ -51,7 +55,7 @@ pip install -e .
 
 ---
 
-## macOS installation
+### macOS
 
 ```bash
 brew install gdal geos proj cmake
@@ -104,7 +108,7 @@ r.extract(v, fun="mean", na_rm=True)
 spat has the same functionality, names and default values as R terra, but it
 uses methods (`r.crop(e)`, not `crop(r, e)`), snake_case names, properties for
 simple attributes (`r.nrow`), and it starts counting at zero. See
-[From R terra to spat](docs/r-to-python.md).
+[From R terra to spat](https://github.com/rspatial/spat/blob/main/docs/r-to-python.md).
 
 ---
 
