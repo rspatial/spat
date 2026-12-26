@@ -21,19 +21,7 @@ import pytest
 pytest.importorskip("tappa._terra")
 
 import tappa as pt
-from tappa._terra import SpatExtent, SpatRaster
-from tappa.extent import ext
-from tappa.focal import focal
-from tappa.rast import rast
-from tappa.tileApply import (
-    _auto_tile_size,
-    _tile_apply_extents,
-    getTileExtents,
-    makeTiles,
-    tileApply,
-)
-from tappa.values import setValues, values
-from tappa.window import has_window, setWindow
+from tappa._core.tile_apply import _auto_tile_size, _tile_apply_extents
 
 from path_utils import skip_if_missing_inst_ex
 
@@ -43,11 +31,11 @@ from path_utils import skip_if_missing_inst_ex
 # ---------------------------------------------------------------------------
 
 @pytest.fixture
-def elev() -> SpatRaster:
-    return rast(skip_if_missing_inst_ex("elev.tif"))
+def elev() -> pt.SpatRaster:
+    return pt.rast(skip_if_missing_inst_ex("elev.tif"))
 
 
-def _vals(r: SpatRaster) -> np.ndarray:
+def _vals(r: pt.SpatRaster) -> np.ndarray:
     """Read all values of *r* as a flat float array.
 
     The bare ``r.readValues(...)`` C++ method requires an open GDAL handle
@@ -55,16 +43,16 @@ def _vals(r: SpatRaster) -> np.ndarray:
     returns an empty vector otherwise.  The high-level ``values()`` wrapper
     handles the start/stop dance, which is what we want here.
     """
-    return values(r, mat=False)
+    return r.values(mat=False)
 
 
-def _double(x: SpatRaster) -> SpatRaster:
+def _double(x: pt.SpatRaster) -> pt.SpatRaster:
     """A simple top-level function so it can be pickled to workers."""
     return x * 2.0
 
 
-def _focal_mean(x: SpatRaster, w: int = 11) -> SpatRaster:
-    return focal(x, w, fun="mean", na_rm=True)
+def _focal_mean(x: pt.SpatRaster, w: int = 11) -> pt.SpatRaster:
+    return x.focal(w, fun="mean", na_rm=True)
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +60,7 @@ def _focal_mean(x: SpatRaster, w: int = 11) -> SpatRaster:
 # ---------------------------------------------------------------------------
 
 def test_get_tile_extents_explicit_size(elev):
-    m = getTileExtents(elev, [30, 30])
+    m = elev.get_tile_extents([30, 30])
     assert m.shape[1] == 4
     assert m.shape[0] >= 1
     # first tile starts at the upper-left corner of the raster
@@ -82,22 +70,22 @@ def test_get_tile_extents_explicit_size(elev):
 
 
 def test_get_tile_extents_auto(elev):
-    m = getTileExtents(elev)  # y missing -> auto
+    m = elev.get_tile_extents()  # y missing -> auto
     assert m.shape[1] == 4
     assert m.shape[0] >= 1
 
 
 def test_auto_tile_size_dims(elev):
-    s = _auto_tile_size(elev, cores=1)
+    s = _auto_tile_size(elev._ptr, cores=1)
     assert isinstance(s, list) and len(s) == 2
-    assert 1 <= s[0] <= elev.nrow()
-    assert 1 <= s[1] <= elev.ncol()
+    assert 1 <= s[0] <= elev.nrow
+    assert 1 <= s[1] <= elev.ncol
 
 
 def test_auto_tile_size_smaller_with_more_cores(elev):
     """More cores -> smaller per-tile cell budget (or equal)."""
-    s1 = _auto_tile_size(elev, cores=1)
-    s8 = _auto_tile_size(elev, cores=8)
+    s1 = _auto_tile_size(elev._ptr, cores=1)
+    s8 = _auto_tile_size(elev._ptr, cores=8)
     assert s8[0] * s8[1] <= s1[0] * s1[1]
 
 
@@ -107,30 +95,30 @@ def test_auto_tile_size_smaller_with_more_cores(elev):
 
 def test_tile_apply_sequential_matches_direct(elev):
     """Auto-tiling + simple per-cell op == direct op on whole raster."""
-    out = tileApply(elev, _double, datatype="FLT8S")
+    out = elev.tile_apply(_double, datatype="FLT8S")
     ref = _double(elev)
     np.testing.assert_array_equal(_vals(out), _vals(ref))
 
 
 def test_tile_apply_explicit_tiles_size(elev):
-    out = tileApply(elev, _double, tiles=[30, 30], datatype="FLT8S")
+    out = elev.tile_apply(_double, tiles=[30, 30], datatype="FLT8S")
     ref = _double(elev)
     np.testing.assert_array_equal(_vals(out), _vals(ref))
 
 
 def test_tile_apply_explicit_tiles_extent_list(elev):
     """Provide a list of SpatExtent tiles covering the raster."""
-    m = getTileExtents(elev, [30, 30])
-    tiles = [SpatExtent(*row) for row in m]
-    out = tileApply(elev, _double, tiles=tiles, datatype="FLT8S")
+    m = elev.get_tile_extents([30, 30])
+    tiles = [pt.SpatExtent(*row) for row in m]
+    out = elev.tile_apply(_double, tiles=tiles, datatype="FLT8S")
     ref = _double(elev)
     np.testing.assert_array_equal(_vals(out), _vals(ref))
 
 
 def test_tile_apply_explicit_tiles_matrix(elev):
     """Pass a (N, 4) numpy matrix of extents."""
-    m = getTileExtents(elev, [30, 30])
-    out = tileApply(elev, _double, tiles=m, datatype="FLT8S")
+    m = elev.get_tile_extents([30, 30])
+    out = elev.tile_apply(_double, tiles=m, datatype="FLT8S")
     ref = _double(elev)
     np.testing.assert_array_equal(_vals(out), _vals(ref))
 
@@ -141,8 +129,8 @@ def test_tile_apply_explicit_tiles_matrix(elev):
 
 def test_tile_apply_single_tile_shortcut(elev):
     """One big tile == direct op."""
-    nr, nc = elev.nrow(), elev.ncol()
-    out = tileApply(elev, _double, tiles=[nr, nc], datatype="FLT8S")
+    nr, nc = elev.nrow, elev.ncol
+    out = elev.tile_apply(_double, tiles=[nr, nc], datatype="FLT8S")
     ref = _double(elev)
     np.testing.assert_array_equal(_vals(out), _vals(ref))
 
@@ -150,7 +138,7 @@ def test_tile_apply_single_tile_shortcut(elev):
 def test_tile_apply_writes_filename(elev, tmp_path):
     """Final output materialises to a real file when filename= is set."""
     fout = str(tmp_path / "out.tif")
-    out = tileApply(elev, _double, tiles=[30, 30], filename=fout,
+    out = elev.tile_apply(_double, tiles=[30, 30], filename=fout,
                      datatype="FLT8S")
     assert os.path.exists(fout)
     np.testing.assert_array_equal(_vals(out), _vals(_double(elev)))
@@ -163,7 +151,7 @@ def test_tile_apply_writes_filename(elev, tmp_path):
 def test_tile_apply_focal_buffer_matches_whole(elev):
     """tileApply(focal_mean, buffer=W//2) is bit-exact vs. focal on the whole raster
     when intermediate tiles are written as FLT8S."""
-    out = tileApply(elev, _focal_mean, w=11, buffer=5,
+    out = elev.tile_apply(_focal_mean, w=11, buffer=5,
                      tiles=None, datatype="FLT8S")
     ref = _focal_mean(elev, w=11)
 
@@ -178,9 +166,9 @@ def test_tile_apply_focal_buffer_matches_whole(elev):
 def test_tile_apply_focal_buffer_warns_with_explicit_tiles(elev):
     """buffer is ignored (with a warning) when tiles are supplied."""
     with pytest.warns(UserWarning, match="buffer"):
-        out = tileApply(elev, _focal_mean, w=3,
+        out = elev.tile_apply(_focal_mean, w=3,
                          tiles=[40, 40], buffer=2, datatype="FLT8S")
-    assert isinstance(out, SpatRaster)
+    assert isinstance(out, pt.SpatRaster)
 
 
 def test_tile_apply_zero_buffer_can_have_seams(elev):
@@ -191,7 +179,7 @@ def test_tile_apply_zero_buffer_can_have_seams(elev):
     focal's ``nrow(w) <= 2 * nrow(tile)`` precondition. Larger windows
     require the buffer path (covered by ``test_tile_apply_focal_buffer_*``).
     """
-    out = tileApply(elev, _focal_mean, w=5, buffer=0,
+    out = elev.tile_apply(_focal_mean, w=5, buffer=0,
                      tiles=None, datatype="FLT8S")
     ref = _focal_mean(elev, w=5)
     v_out = _vals(out)
@@ -206,8 +194,8 @@ def test_tile_apply_zero_buffer_can_have_seams(elev):
     # Allow this to be a no-op on tiny rasters where auto-tiling picks one
     # tile (covered by the single-tile shortcut), but otherwise we expect
     # some difference.
-    nr, nc = elev.nrow(), elev.ncol()
-    s = _auto_tile_size(elev, cores=1)
+    nr, nc = elev.nrow, elev.ncol
+    s = _auto_tile_size(elev._ptr, cores=1)
     if s[0] < nr or s[1] < nc:
         assert diff.any()
 
@@ -218,14 +206,14 @@ def test_tile_apply_zero_buffer_can_have_seams(elev):
 
 def test_tile_apply_returns_vrt_when_no_filename(elev):
     """No filename -> result is backed by a VRT pointing at the per-tile files."""
-    out = tileApply(elev, _double, tiles=[30, 30], datatype="FLT8S")
-    src = list(out.filenames())
+    out = elev.tile_apply(_double, tiles=[30, 30], datatype="FLT8S")
+    src = list(out.sources)
     assert any(s.lower().endswith(".vrt") for s in src)
 
 
 def test_tile_apply_overlap_fun_assembly(elev):
     """overlap_fun='first' with non-overlapping tiles still produces correct values."""
-    out = tileApply(elev, _double, tiles=[30, 30],
+    out = elev.tile_apply(_double, tiles=[30, 30],
                      overlap_fun="first", datatype="FLT8S")
     ref = _double(elev)
     np.testing.assert_array_almost_equal(_vals(out), _vals(ref))
@@ -236,11 +224,11 @@ def test_tile_apply_overlap_fun_assembly(elev):
 # ---------------------------------------------------------------------------
 
 def test_tile_apply_rejects_windowed_input(elev):
-    e = ext(5.75, 5.85, 49.7, 49.8)
-    xw = setWindow(elev, e)
-    assert has_window(xw)
+    e = pt.ext(5.75, 5.85, 49.7, 49.8)
+    xw = elev.set_window(e)
+    assert xw.has_window
     with pytest.raises(ValueError):
-        tileApply(xw, _double)
+        xw.tile_apply(_double)
 
 
 # ---------------------------------------------------------------------------
@@ -280,7 +268,7 @@ def test_tile_apply_rejects_windowed_input(elev):
 
 def test_make_tiles_writes_files(elev, tmp_path):
     pat = str(tmp_path / "tile_.tif")
-    files = makeTiles(elev, [30, 30], filename=pat, overwrite=True)
+    files = elev.make_tiles([30, 30], filename=pat, overwrite=True)
     assert len(files) >= 1
     for f in files:
         assert os.path.exists(f)
@@ -292,7 +280,7 @@ def test_make_tiles_writes_files(elev, tmp_path):
 
 def test_tile_apply_extents_buffer_clamped_to_raster(elev):
     """Outer extents are clamped to x's bounds when buffer > 0."""
-    pairs = _tile_apply_extents(elev, None, cores=1, buffer=5)
+    pairs = _tile_apply_extents(elev._ptr, None, cores=1, buffer=5)
     ev = list(elev.extent.vector)
     for p in pairs:
         o = p["outer"]
@@ -303,6 +291,6 @@ def test_tile_apply_extents_buffer_clamped_to_raster(elev):
 
 
 def test_tile_apply_extents_no_buffer_outer_equals_inner(elev):
-    pairs = _tile_apply_extents(elev, None, cores=1, buffer=0)
+    pairs = _tile_apply_extents(elev._ptr, None, cores=1, buffer=0)
     for p in pairs:
         assert p["outer"] == p["inner"]

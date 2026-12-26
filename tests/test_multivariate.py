@@ -6,11 +6,8 @@ Covers k_means (skipped if not available) and layerCor.
 import numpy as np
 import pytest
 import tappa as pt
-from tappa.rast import rast
 
 from path_utils import skip_if_missing_inst_ex
-
-from tappa.stats import layerCor
 
 
 def find_logo():
@@ -20,11 +17,11 @@ def find_logo():
 def test_layercor_string_vs_callable():
     """layerCor(x, 'cor') and layerCor(x, cor) should give equivalent results."""
     f = find_logo()
-    x = rast(f)
+    x = pt.rast(f)
 
     import numpy as np
-    a = layerCor(x, "cor")
-    b = layerCor(x, np.corrcoef)
+    a = x.layer_cor("cor")
+    b = x.layer_cor(np.corrcoef)
 
     # a["correlation"] from string should equal b from callable
     if isinstance(a, dict):

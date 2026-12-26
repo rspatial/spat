@@ -1,8 +1,9 @@
 # User guide
 
 The user guide is a work in progress. Topic pages will be added as the API
-stabilises. Until then, the [Getting started](../getting-started.md) page and
-the [API reference](../api/index.md) are the best entry points.
+stabilises. Until then, the [Getting started](../getting-started.md) page,
+[From R terra to tappa](../r-to-python.md) and the
+[API reference](../api/index.md) are the best entry points.
 
 ## Topics
 

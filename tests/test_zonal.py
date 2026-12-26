@@ -8,9 +8,6 @@ import math
 import numpy as np
 import pytest
 import tappa as pt
-from tappa.rast import rast
-from tappa.values import setValues
-from tappa.zonal import zonal
 
 try:
     import pandas as pd
@@ -21,10 +18,10 @@ except ImportError:
 
 def make_vz():
     """2×2 rasters: v has a NA, z has zones 1 and 2."""
-    v = rast(nrows=2, ncols=2)
-    v = setValues(v, [1.0, 2.0, 3.0, float("nan")])
-    z = rast(nrows=2, ncols=2)
-    z = setValues(z, [1.0, 1.0, 2.0, 2.0])
+    v = pt.rast(nrows=2, ncols=2)
+    v = v.set_values([1.0, 2.0, 3.0, float("nan")])
+    z = pt.rast(nrows=2, ncols=2)
+    z = z.set_values([1.0, 1.0, 2.0, 2.0])
     return v, z
 
 
@@ -42,7 +39,7 @@ def _flat(df):
 def test_zonal_isna_string():
     """zonal(v, z, 'isNA') counts NAs per zone."""
     v, z = make_vz()
-    a = zonal(v, z, "isNA", na_rm=False)
+    a = v.zonal(z, "isNA", na_rm=False)
     flat = _flat(a)
     # zone=1 has cells [1,2] → 0 NAs; zone=2 has [3,NaN] → 1 NA
     # R: c(1,2,0,1)
@@ -53,7 +50,7 @@ def test_zonal_isna_string():
 def test_zonal_mean_with_na():
     """zonal(v, z, 'mean') with the default na_rm propagates NA."""
     v, z = make_vz()
-    a = zonal(v, z, "mean", na_rm=False)
+    a = v.zonal(z, "mean", na_rm=False)
     flat = _flat(a)
     # zone=1 mean([1,2]) = 1.5; zone=2 mean([3,NaN]) = NaN
     assert flat[0] == pytest.approx(1)
@@ -66,7 +63,7 @@ def test_zonal_mean_with_na():
 def test_zonal_mean_na_rm_string():
     """zonal(v, z, 'mean', na_rm=True) ignores NAs."""
     v, z = make_vz()
-    a = zonal(v, z, "mean", na_rm=True)
+    a = v.zonal(z, "mean", na_rm=True)
     flat = _flat(a)
     assert flat == pytest.approx([1, 2, 1.5, 3])
 

@@ -7,27 +7,25 @@ rasters built from data in different layout should not.
 import numpy as np
 import pytest
 import tappa as pt
-from tappa.rast import rast
-from tappa.values import setValues
 
 
 def make_r1():
     """10×10 raster with sqrt(1:100) values (row-major fill)."""
     x = np.sqrt(np.arange(1, 101, dtype=float))
-    r = rast(nrows=10, ncols=10, xmin=0)
-    return setValues(r, x)
+    r = pt.rast(nrows=10, ncols=10, xmin=0)
+    return r.set_values(x)
 
 
 def make_r2():
     """Same data as make_r1 but filled column-major (like R's matrix())."""
     x = np.sqrt(np.arange(1, 101, dtype=float))
     mat_col_major = x.reshape(10, 10, order="F")
-    r = rast(nrows=10, ncols=10, xmin=0)
-    return setValues(r, mat_col_major.ravel(order="C"))
+    r = pt.rast(nrows=10, ncols=10, xmin=0)
+    return r.set_values(mat_col_major.ravel(order="C"))
 
 
 def _read_vals(r):
-    return np.array(r.readValues(0, r.nrow(), 0, r.ncol()), dtype=float)
+    return r.values(mat=False)
 
 
 def test_same_raster_equal_to_itself():
@@ -50,11 +48,8 @@ def test_multilayer_self_equal():
     """Two identical multi-layer rasters have equal values."""
     r1 = make_r1()
     r2 = make_r2()
-    opt = pt.SpatOptions()
-    r3 = r1.deepcopy()
-    r3.addSource(r2.deepcopy(), True, opt)
-    r4 = r1.deepcopy()
-    r4.addSource(r2.deepcopy(), True, opt)
+    r3 = pt.rast([r1, r2])
+    r4 = pt.rast([r1, r2])
 
     v3 = _read_vals(r3)
     v4 = _read_vals(r4)

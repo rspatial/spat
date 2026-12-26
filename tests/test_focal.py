@@ -4,13 +4,10 @@ Tests ported from inst/tinytest/test_focal.R
 import numpy as np
 import pytest
 import tappa as pt
-from tappa.rast import rast
-from tappa.values import setValues
-from tappa.focal import focal
 
 
 def _vals(r):
-    return np.array(r.readValues(0, r.nrow(), 0, r.ncol()), dtype=float)
+    return r.values(mat=False)
 
 
 def test_focal_asymmetric_weight_matrix():
@@ -19,10 +16,10 @@ def test_focal_asymmetric_weight_matrix():
     # R: m[c(4,6)] <- c(1,-1)  (col-major: row=1,col=2 → idx3; row=3,col=2 → idx5)
     m[0, 1] = 1
     m[2, 1] = -1
-    r = rast(nrows=3, ncols=3)
-    r.setCRS("+proj=merc")
-    r = setValues(r, list(range(1, 10)))
-    f = focal(r, m, na_rm=True)
+    r = pt.rast(nrows=3, ncols=3)
+    r.crs = "+proj=merc"
+    r = r.set_values(list(range(1, 10)))
+    f = r.focal(m, na_rm=True)
     expected = [-4, -5, -6, -6, -6, -6, 4, 5, 6]
     np.testing.assert_array_almost_equal(_vals(f), expected)
 
@@ -32,10 +29,10 @@ def test_focal_transposed_weight_matrix():
     m = np.zeros((3, 3))
     m[0, 1] = 1
     m[2, 1] = -1
-    r = rast(nrows=3, ncols=3)
-    r.setCRS("+proj=merc")
-    r = setValues(r, list(range(1, 10)))
-    f = focal(r, m.T, na_rm=True)
+    r = pt.rast(nrows=3, ncols=3)
+    r.crs = "+proj=merc"
+    r = r.set_values(list(range(1, 10)))
+    f = r.focal(m.T, na_rm=True)
     expected = [-2, -2, 2, -5, -2, 5, -8, -2, 8]
     np.testing.assert_array_almost_equal(_vals(f), expected)
 
@@ -47,28 +44,28 @@ def test_focal_sum_3x3_ones_na_rm():
     ``inst/tinytest/test_focal.R`` (global lon/lat), not ``rr`` with ``xmin=0``.
     """
     m = np.ones((3, 3))
-    r = rast(nrows=3, ncols=3)
-    r = setValues(r, list(range(1, 10)))
-    f = focal(r, m, na_rm=True)
+    r = pt.rast(nrows=3, ncols=3)
+    r = r.set_values(list(range(1, 10)))
+    f = r.focal(m, na_rm=True)
     expected = [21, 21, 21, 45, 45, 45, 39, 39, 39]
     np.testing.assert_array_almost_equal(_vals(f), expected)
 
 
 def test_focal_sum_integer_window():
     """Integer window size 3 is equivalent to 3×3 ones kernel."""
-    r = rast(nrows=3, ncols=3)
-    r = setValues(r, list(range(1, 10)))
+    r = pt.rast(nrows=3, ncols=3)
+    r = r.set_values(list(range(1, 10)))
     expected = [21, 21, 21, 45, 45, 45, 39, 39, 39]
-    f = focal(r, 3, na_rm=True)
+    f = r.focal(3, na_rm=True)
     np.testing.assert_array_almost_equal(_vals(f), expected)
 
 
 def test_focal_no_na_fillvalue():
     """na_rm=False but fillvalue=0 gives same result as na_rm=True for interior."""
     m = np.ones((3, 3))
-    r = rast(nrows=3, ncols=3)
-    r = setValues(r, list(range(1, 10)))
-    f = focal(r, m, na_rm=False, fillvalue=0)
+    r = pt.rast(nrows=3, ncols=3)
+    r = r.set_values(list(range(1, 10)))
+    f = r.focal(m, na_rm=False, fillvalue=0)
     expected = [21, 21, 21, 45, 45, 45, 39, 39, 39]
     np.testing.assert_array_almost_equal(_vals(f), expected)
 
@@ -81,10 +78,10 @@ def test_focal_no_na_edges_become_nan():
     so edge cells are not NA.
     """
     m = np.ones((3, 3))
-    r = rast(nrows=3, ncols=3)
-    r.setCRS("+proj=merc")
-    r = setValues(r, list(range(1, 10)))
-    f = focal(r, m, na_rm=False)
+    r = pt.rast(nrows=3, ncols=3)
+    r.crs = "+proj=merc"
+    r = r.set_values(list(range(1, 10)))
+    f = r.focal(m, na_rm=False)
     v = _vals(f)
     assert np.isnan(v[0]) and np.isnan(v[1]) and np.isnan(v[2])  # top row
     assert np.isnan(v[3]) and np.isnan(v[5])                      # left/right middle
@@ -94,12 +91,12 @@ def test_focal_no_na_edges_become_nan():
 
 def test_focal_integer_window_no_na_edges():
     m = np.ones((3, 3))
-    r = rast(nrows=3, ncols=3)
-    r.setCRS("+proj=merc")
-    r = setValues(r, list(range(1, 10)))
+    r = pt.rast(nrows=3, ncols=3)
+    r.crs = "+proj=merc"
+    r = r.set_values(list(range(1, 10)))
     # focal(r, 3, na_rm=FALSE) should match focal(r, m, na_rm=FALSE)
-    f1 = focal(r, m, na_rm=False)
-    f2 = focal(r, 3, na_rm=False)
+    f1 = r.focal(m, na_rm=False)
+    f2 = r.focal(3, na_rm=False)
     v1 = _vals(f1)
     v2 = _vals(f2)
     np.testing.assert_array_equal(

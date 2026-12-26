@@ -1,101 +1,103 @@
-"""Extent helpers — parallel to R ``terra::ext()``."""
-
+"""SpatExtent"""
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
-from ._helpers import messages
-from ._terra import SpatExtent, SpatRaster, SpatVector
+from ._core import (
+    arith as _arith,
+    coerce as _coerce,
+    generics as _generics,
+    math as _math,
+    relate as _relate,
+    sample as _sample,
+    tessellate as _tessellate,
+    window as _window,
+)
+from ._core.extent import ext as _ext, intersect_ext
+from ._terra import SpatExtent as _CppExtent
+from ._wrap import SpatObject, method, prop, public, unwrap, wrap
 
-__all__ = ["ext", "intersectExt"]
+
+def _binop(fn):
+    def op(self, other):
+        return wrap(fn(self._ptr, unwrap(other)))
+    return op
 
 
-def ext(
-    *args: Any,
-    xy: bool = False,
-) -> SpatExtent:
+def _compare(oper: str):
+    def op(self, other):
+        if not isinstance(other, SpatExtent):
+            return NotImplemented
+        return _arith._ext_compare(self._ptr, other._ptr, oper)
+    return op
+
+
+@public(_CppExtent)
+class SpatExtent(SpatObject):
     """
-    Create or copy a :class:`SpatExtent` (bounding box), like R ``terra::ext()``.
+    A bounding box: ``xmin, xmax, ymin, ymax``. Use :func:`tappa.ext` to create one.
 
-    * ``ext()`` — empty extent object.
-    * ``ext(xmin, xmax, ymin, ymax)`` — four numbers.
-    * ``ext(SpatExtent)`` — deep copy.
-    * ``ext(SpatRaster | SpatVector)`` — bounding box of a Spat* object,
-      mirroring R ``terra::ext(x)``.
-    * ``ext([xmin, xmax, ymin, ymax])`` — length-4 sequence.
-    * With **numpy**, a 2-column coordinate matrix uses column-wise min/max.
+    Operators: ``e + 1`` and ``e - 1`` expand and shrink the extent, ``e * 2`` and
+    ``e / 2`` scale it from its center, and ``e % 1`` aligns it to a resolution.
+    With another extent ``+`` is the union and ``*`` is the intersection.
     """
-    if len(args) == 0:
-        # Return an explicitly invalid extent, matching R's ext() behaviour.
-        return SpatExtent(0.0, -1.0, 0.0, -1.0)
 
-    if len(args) == 1:
-        a = args[0]
-        if isinstance(a, SpatExtent):
-            return messages(a.deepcopy(), "ext")
+    __slots__ = ()
 
-        if isinstance(a, SpatRaster):
-            return messages(a.extent.deepcopy(), "ext")
+    def __init__(self, *args: Any, xy: bool = False) -> None:
+        self._ptr = _ext(*(unwrap(a) for a in args), xy=xy)
 
-        if isinstance(a, SpatVector):
-            return messages(a.extent().deepcopy(), "ext")
+    vector = prop(lambda x: list(x.vector), doc="``[xmin, xmax, ymin, ymax]``")
+    xmin = prop(lambda x: x.vector[0], doc="Smallest x coordinate.")
+    xmax = prop(lambda x: x.vector[1], doc="Largest x coordinate.")
+    ymin = prop(lambda x: x.vector[2], doc="Smallest y coordinate.")
+    ymax = prop(lambda x: x.vector[3], doc="Largest y coordinate.")
+    is_valid = prop(lambda x: bool(x.valid), doc="Is this a valid extent?")
+    is_empty = prop(lambda x: not x.valid_notempty, doc="Is the extent invalid, or without an area?")
 
-        try:
-            import numpy as np  # type: ignore
+    def __iter__(self):
+        return iter(self.vector)
 
-            if isinstance(a, np.ndarray) and a.ndim == 2 and a.shape[1] == 2:
-                mn = a.min(axis=0)
-                mx = a.max(axis=0)
-                e = SpatExtent(float(mn[0]), float(mx[0]), float(mn[1]), float(mx[1]))
-                if not e.valid:
-                    raise ValueError("ext: invalid extent")
-                return messages(e, "ext")
-        except ImportError:
-            pass
+    def __len__(self) -> int:
+        return 4
 
-        if isinstance(a, (list, tuple)) or (
-            hasattr(a, "__iter__") and not isinstance(a, (str, bytes))
-        ):
-            v = list(a)
-            if len(v) != 4:
-                raise ValueError("ext: expected four numbers")
-            x0, x1, x2, x3 = float(v[0]), float(v[1]), float(v[2]), float(v[3])
-            if xy:
-                e = SpatExtent(x0, x2, x1, x3)  # xmin, ymin, xmax, ymax
-            else:
-                e = SpatExtent(x0, x1, x2, x3)  # xmin, xmax, ymin, ymax
-            if not e.valid:
-                raise ValueError("ext: invalid extent")
-            return messages(e, "ext")
+    def __getitem__(self, i):
+        return self.vector[i]
 
-        raise TypeError("ext: expected four numbers, SpatExtent, or a 2-column array")
+    def __bool__(self) -> bool:
+        return True
 
-    if len(args) == 4:
-        x0, x1, x2, x3 = (
-            float(args[0]),
-            float(args[1]),
-            float(args[2]),
-            float(args[3]),
-        )
-        if xy:
-            e = SpatExtent(x0, x2, x1, x3)
-        else:
-            e = SpatExtent(x0, x1, x2, x3)
-        if not e.valid:
-            raise ValueError("ext: invalid extent")
-        return messages(e, "ext")
+    align = method(_generics.ext_align)
+    extend = method(_window.extend)
+    shift = method(_generics.shift)
+    round = method(_math.round_ext)
+    floor = method(_math.floor_ext)
+    ceiling = method(_math.ceiling_ext)
+    intersect = method(intersect_ext)
 
-    raise TypeError("ext: invalid arguments")
+    def union(self, y: "SpatExtent") -> "SpatExtent":
+        """Return the extent that includes both extents."""
+        return self + y
 
+    as_polygons = method(_coerce.as_polygons)
+    as_lines = method(_coerce.as_lines)
+    as_points = method(_coerce.as_points)
+    as_matrix = method(_coerce.as_matrix)
+    is_related = method(_relate.is_related)
+    spat_sample = method(_sample.spat_sample)
+    tessellate = method(_tessellate.tessellate)
 
-def intersectExt(
-    e1: SpatExtent,
-    e2: SpatExtent,
-) -> "Optional[SpatExtent]":
-    """
-    Return the intersection of two extents, or ``None`` if they don't overlap.
-    """
-    result = e1.intersect(e2)
-    if not result.valid_notempty:
-        return None
-    return result
+    __add__ = _binop(_arith._ext_add)
+    __radd__ = _binop(_arith._ext_add)
+    __sub__ = _binop(_arith._ext_sub)
+    __mul__ = _binop(_arith._ext_mul)
+    __rmul__ = _binop(_arith._ext_mul)
+    __truediv__ = _binop(_arith._ext_div)
+    __mod__ = _binop(_arith._ext_mod)
+    __eq__ = _compare("==")
+    __ne__ = _compare("!=")
+    __lt__ = _compare("<")
+    __le__ = _compare("<=")
+    __gt__ = _compare(">")
+    __ge__ = _compare(">=")
+    __hash__ = None  # type: ignore[assignment]

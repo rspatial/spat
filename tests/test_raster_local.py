@@ -14,19 +14,6 @@ import pytest
 pytest.importorskip("tappa._terra")
 
 import tappa as pt
-from tappa._terra import SpatOptions
-from tappa.rast import rast
-from tappa.values import setValues
-from tappa.arith import not_na, whichLyr, as_bool_rast, rast_modal
-from tappa.generics import (
-    clamp, subst, cover, diffRaster, segregate,
-    classify, selectRange, scaleLinear,
-    roll, thresh, selectHighest, divide, approximate, extractRange,
-)
-from tappa.init import init
-from tappa.focal import focalMat
-from tappa.app import app
-from tappa.zonal import zonal
 
 
 # ---------------------------------------------------------------------------
@@ -35,21 +22,13 @@ from tappa.zonal import zonal
 
 def _vals(r) -> np.ndarray:
     """Read all raster values as a flat float64 array."""
-    r.readStart()
-    try:
-        v = np.array(r.readValues(0, r.nrow(), 0, r.ncol()), dtype=float)
-    finally:
-        r.readStop()
+    v = r.values(mat=False)
     return v
 
 
 def _stack(*rasters):
     """Combine SpatRasters into a multi-layer raster (like R c(r1, r2, ...))."""
-    opt = SpatOptions()
-    out = rasters[0].deepcopy()
-    for r in rasters[1:]:
-        out.addSource(r, True, opt)
-    return out
+    return pt.rast(list(rasters))
 
 
 def _make_r():
@@ -58,8 +37,8 @@ def _make_r():
         r <- rast(nrows=9, ncols=9, xmin=0, xmax=1, ymin=0, ymax=1)
         values(r) <- 1:ncell(r)
     """
-    r = rast(nrows=9, ncols=9, xmin=0, xmax=1, ymin=0, ymax=1)
-    r = setValues(r, list(range(1, 82)))
+    r = pt.rast(nrows=9, ncols=9, xmin=0, xmax=1, ymin=0, ymax=1)
+    r = r.set_values(list(range(1, 82)))
     return r
 
 
@@ -71,7 +50,7 @@ def test_clamp_bounds():
     """clamp(r, lower=10, upper=50) matches pmin(pmax(v, 10), 50)."""
     r = _make_r()
     v = _vals(r)
-    cl = clamp(r, lower=10, upper=50)
+    cl = r.clamp(lower=10, upper=50)
     expected = np.clip(v, 10, 50)
     np.testing.assert_array_almost_equal(_vals(cl), expected)
 
@@ -80,7 +59,7 @@ def test_subst_to_na():
     """subst(r, from=[1,2], to=[NA,NA]) — values 1 and 2 become NaN."""
     r = _make_r()
     v = _vals(r)
-    sb = subst(r, from_val=[1.0, 2.0], to_val=[float("nan"), float("nan")])
+    sb = r.subst(from_val=[1.0, 2.0], to_val=[float("nan"), float("nan")])
     sv = _vals(sb)
     mask_na = np.isin(v, [1.0, 2.0])
     assert np.all(np.isnan(sv[mask_na]))
@@ -90,9 +69,9 @@ def test_subst_to_na():
 def test_init_cell_sequential():
     """init(r, 'cell') returns sequential cell indices covering all ncell values."""
     r = _make_r()
-    ini = init(r, "cell")
+    ini = r.init("cell")
     vals = _vals(ini)
-    ncell = r.nrow() * r.ncol()
+    ncell = r.nrow * r.ncol
     assert len(vals) == ncell
     assert np.all(np.diff(vals) == 1.0), "init('cell') values are not sequential"
     assert vals[0] == 0, f"Unexpected first cell index: {vals[0]}"
@@ -102,10 +81,10 @@ def test_init_cell_sequential():
 def test_segregate_two_classes():
     """segregate(r < 20): 2 unique values → 2 layers, all ones sum == ncell."""
     r = _make_r()
-    sg = segregate(r < 20)
-    assert sg.nlyr() == 2, f"Expected 2 layers, got {sg.nlyr()}"
+    sg = (r < 20).segregate()
+    assert sg.nlyr == 2, f"Expected 2 layers, got {sg.nlyr}"
     v = _vals(sg)
-    ncell = r.nrow() * r.ncol()
+    ncell = r.nrow * r.ncol
     valid = v[~np.isnan(v)]
     assert int(np.sum(valid)) == ncell
 
@@ -115,7 +94,7 @@ def test_cover_noNA_unchanged():
     r = _make_r()
     r2 = r * 2
     v = _vals(r)
-    cv = cover(r, r2)
+    cv = r.cover(r2)
     np.testing.assert_array_almost_equal(_vals(cv), v)
 
 
@@ -124,10 +103,10 @@ def test_roll_constant_mean():
     roll on constant 5-layer stack: rolling mean (n=3) equals constant 1.
     Mirrors R: roll(stk, 3, 'mean', circular=TRUE).
     """
-    r1 = rast(nrows=3, ncols=3, xmin=0, xmax=1, ymin=0, ymax=1)
-    r1 = setValues(r1, [1.0] * 9)
+    r1 = pt.rast(nrows=3, ncols=3, xmin=0, xmax=1, ymin=0, ymax=1)
+    r1 = r1.set_values([1.0] * 9)
     stk = _stack(r1, r1, r1, r1, r1)
-    rl = roll(stk, n=3, fun="mean", circular=True)
+    rl = stk.roll(n=3, fun="mean", circular=True)
     v = _vals(rl)
     valid = v[~np.isnan(v)]
     assert len(valid) > 0
@@ -139,7 +118,7 @@ def test_diff_second_minus_first():
     r = _make_r()
     v = _vals(r)
     stk = _stack(r, r * 2)
-    d = diffRaster(stk, lag=1)
+    d = stk.diff(lag=1)
     np.testing.assert_array_almost_equal(_vals(d), v)
 
 
@@ -148,7 +127,7 @@ def test_rast_modal_identical_layers():
     r = _make_r()
     v = _vals(r)
     stk = _stack(r, r, r)
-    md = rast_modal(stk)
+    md = stk.modal()
     np.testing.assert_array_almost_equal(_vals(md), v)
 
 
@@ -160,7 +139,7 @@ def test_thresh_mean_split():
     r = _make_r()
     v = _vals(r)
     mu = float(np.mean(v))
-    tr = thresh(r, method="mean", as_raster=True)
+    tr = r.thresh(method="mean", as_raster=True)
     tr_v = _vals(tr)
     expected = (v > mu).astype(float)
     np.testing.assert_array_almost_equal(tr_v, expected)
@@ -170,7 +149,7 @@ def test_scale_linear_unit_range():
     """scaleLinear(r, min=0, max=1) maps to [0, 1] via (v-min)/(max-min)."""
     r = _make_r()
     v = _vals(r)
-    scl = scaleLinear(r, min=0.0, max=1.0)
+    scl = r.scale_linear(min=0.0, max=1.0)
     mn, mx = v.min(), v.max()
     expected = (v - mn) / (mx - mn)
     np.testing.assert_array_almost_equal(_vals(scl), expected)
@@ -181,7 +160,7 @@ def test_focal_mat_circle_7x7():
     focalMat(r, d=3*res, type='circle') → 7×7 for res=1/9 and d=3*(1/9).
     In tappa focalMat takes radius in cells: radius = d/res = 3.
     """
-    fm = focalMat("circle", r=3)
+    fm = pt.focal_mat("circle", r=3)
     assert fm.shape == (7, 7), f"Expected (7,7), got {fm.shape}"
     assert np.nansum(fm) > 0
 
@@ -193,7 +172,7 @@ def test_which_lyr_first_always_true():
     """
     r = _make_r()
     stk = _stack(r > 0, r > 10000)
-    wly = whichLyr(stk)
+    wly = stk.which_lyr()
     vals = _vals(wly)
     valid = vals[~np.isnan(vals)]
     assert np.all(valid == 0), f"Expected all zeros, got unique={np.unique(valid)}"
@@ -207,10 +186,10 @@ def test_selectRange_by_classify():
     r = _make_r()
     v = _vals(r)
     rcl = [[-np.inf, 40.0, 0.0], [40.0, np.inf, 1.0]]
-    idx = classify(r, rcl)
+    idx = r.classify(rcl)
     idx_v = _vals(idx)
     stk3 = _stack(r, r * 2, r * 3)
-    sr = selectRange(stk3, idx)
+    sr = stk3.select_range(idx)
     sr_v = _vals(sr)
     expected = np.where(idx_v == 0, v, 2.0 * v)
     np.testing.assert_array_almost_equal(sr_v, expected)
@@ -219,7 +198,7 @@ def test_selectRange_by_classify():
 def test_selectHighest_five_cells():
     """selectHighest(r, n=5): exactly 5 cells marked 1, rest NA."""
     r = _make_r()
-    sh = selectHighest(r, n=5)
+    sh = r.select_highest(n=5)
     v = _vals(sh)
     assert int(np.nansum(v == 1)) == 5, (
         f"Expected 5 cells == 1, got {int(np.nansum(v == 1))}"
@@ -235,10 +214,10 @@ def test_classify_2col_lookup():
     """
     np.random.seed(1)
     raw = np.random.choice(np.arange(1, 6), size=100, replace=True).astype(float)
-    rcin = rast(nrows=10, ncols=10, xmin=0, xmax=1, ymin=0, ymax=1)
-    rcin = setValues(rcin, raw.tolist())
+    rcin = pt.rast(nrows=10, ncols=10, xmin=0, xmax=1, ymin=0, ymax=1)
+    rcin = rcin.set_values(raw.tolist())
     rcl = [[1.0, 11.0], [2.0, 12.0], [3.0, 13.0]]
-    rco = classify(rcin, rcl)
+    rco = rcin.classify(rcl)
     vi = raw
     vo = _vals(rco)
     np.testing.assert_array_equal(vo[vi == 1], np.full(np.sum(vi == 1), 11.0))
@@ -250,9 +229,9 @@ def test_classify_2col_lookup():
 def test_not_na_no_missing():
     """not_na(r): sum == ncell when raster has no NA values."""
     r = _make_r()
-    nn = not_na(r)
+    nn = r.not_na()
     v = _vals(nn)
-    ncell = r.nrow() * r.ncol()
+    ncell = r.nrow * r.ncol
     assert int(np.sum(v)) == ncell
 
 
@@ -260,7 +239,7 @@ def test_as_bool_above_threshold():
     """as_bool_rast(r > 40): sum matches number of cells where value > 40."""
     r = _make_r()
     v = _vals(r)
-    ab = as_bool_rast(r > 40)
+    ab = (r > 40).as_bool()
     v_bool = _vals(ab)
     expected_count = int(np.sum(v > 40))
     assert int(np.nansum(v_bool)) == expected_count
@@ -274,9 +253,9 @@ def test_divide_zonal_sum_conserved():
     """
     r = _make_r()
     v = _vals(r)
-    dv = divide(r, n=2, as_raster=True)
+    dv = r.divide(n=2, as_raster=True)
     # zonal sum: for each zone in dv, sum r values
-    zs = zonal(r, dv, fun="sum", na_rm=True)
+    zs = r.zonal(dv, fun="sum", na_rm=True)
     # zs is a DataFrame with columns [zone, lyr.1]
     zone_sums = zs.iloc[:, 1].to_numpy(dtype=float)
     assert abs(float(np.sum(zone_sums)) - float(np.sum(v))) < 1e-6, (
@@ -291,16 +270,16 @@ def test_approximate_fills_na():
     by linear interpolation from the neighbouring layer.
     Mirrors R: ra[5] <- NA; ap <- approximate(c(ra, rb)); !is.na(values(ap)[5,1]).
     """
-    ra = rast(ncols=3, nrows=3, xmin=0, xmax=1, ymin=0, ymax=1)
-    ra = setValues(ra, list(range(1, 10)))
+    ra = pt.rast(ncols=3, nrows=3, xmin=0, xmax=1, ymin=0, ymax=1)
+    ra = ra.set_values(list(range(1, 10)))
     rb = ra * 1.1
     # Set cell 4 (0-based) = cell 5 in R (1-based) to NA
     ra_vals = list(range(1, 10))
     ra_vals[4] = float("nan")
-    ra = setValues(ra, ra_vals)
+    ra = ra.set_values(ra_vals)
 
     stk = _stack(ra, rb)
-    ap = approximate(stk)
+    ap = stk.approximate()
     ap_vals = _vals(ap)
     # First-layer values: the (3*3) × 2 BSQ layout; first 9 values are layer 0
     lyr0 = ap_vals[:9]
@@ -315,7 +294,7 @@ def test_app_sum_two_layers():
     v = _vals(r)
     r2 = r * 2
     stk = _stack(r, r2)
-    rs = app(stk, "sum")
+    rs = stk.app("sum")
     np.testing.assert_array_almost_equal(_vals(rs), v + 2.0 * v)
 
 
@@ -325,7 +304,6 @@ def test_extract_range_per_point():
     layers 0..2.  Cross-check against extract() on the full stack.
     Mirrors R: er[[1]][1,] == extract(stk, xy)[1, -1].
     """
-    from tappa.extract import extract as _extract
 
     r = _make_r()
     stk = _stack(r, r * 2, r * 3)
@@ -333,10 +311,10 @@ def test_extract_range_per_point():
     xy = [[0.15, 0.15], [0.50, 0.50]]
 
     # Full extract reference (ID=False → only value columns)
-    e_full = _extract(stk, xy, ID=False)
+    e_full = stk.extract(xy, id=False)
     expected_row0 = e_full.iloc[0].to_numpy(dtype=float)
 
-    er = extractRange(stk, xy, first=0, last=2)
+    er = stk.extract_range(xy, first=0, last=2)
 
     # Returns a list of DataFrames, one per point
     assert len(er) == 2

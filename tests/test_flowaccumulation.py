@@ -2,11 +2,7 @@
 Tests ported from inst/tinytest/test_flowAccumulation.R
 """
 import numpy as np
-
-from tappa.rast import rast
-from tappa.extent import ext
-from tappa.values import setValues
-from tappa.generics import flowAccumulation, terrain
+import tappa as pt
 
 
 def test_flow_accumulation():
@@ -20,8 +16,8 @@ def test_flow_accumulation():
         68, 61, 47, 21, 16, 19,
         74, 53, 34, 12, 11, 12,
     ]
-    elev = rast(nrows=6, ncols=6, extent=ext(0, 6, 0, 6))
-    elev = setValues(elev, np.array(elev_vals, dtype=float))
+    elev = pt.rast(nrows=6, ncols=6, extent=pt.ext(0, 6, 0, 6))
+    elev = elev.set_values(np.array(elev_vals, dtype=float))
 
     flowdir_expected = [
         2, 2, 2, 4, 4, 8,
@@ -40,11 +36,11 @@ def test_flow_accumulation():
         1, 3, 5, 8, 36, 2,
     ]
 
-    flowdir1 = terrain(elev, "flowdir")
-    flowacc1 = flowAccumulation(flowdir1)
+    flowdir1 = elev.terrain("flowdir")
+    flowacc1 = flowdir1.flow_accumulation()
 
-    fd_vals = np.array(flowdir1.readValues(0, flowdir1.nrow(), 0, flowdir1.ncol()))
-    fa_vals = np.array(flowacc1.readValues(0, flowacc1.nrow(), 0, flowacc1.ncol()))
+    fd_vals = flowdir1.values(mat=False)
+    fa_vals = flowacc1.values(mat=False)
 
     np.testing.assert_array_equal(fd_vals, flowdir_expected)
     np.testing.assert_array_equal(fa_vals, flowacc_expected)

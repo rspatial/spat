@@ -17,24 +17,24 @@ def grid():
 
 
 def vals(r):
-    return pt.values(r).ravel()
+    return r.values().ravel()
 
 
 def test_init(grid):
-    np.testing.assert_array_equal(vals(pt.init(grid, "cell")), np.arange(6))
-    np.testing.assert_array_equal(vals(pt.init(grid, "row")), [0, 0, 0, 1, 1, 1])
-    np.testing.assert_array_equal(vals(pt.init(grid, "col")), [0, 1, 2, 0, 1, 2])
+    np.testing.assert_array_equal(vals(grid.init("cell")), np.arange(6))
+    np.testing.assert_array_equal(vals(grid.init("row")), [0, 0, 0, 1, 1, 1])
+    np.testing.assert_array_equal(vals(grid.init("col")), [0, 1, 2, 0, 1, 2])
 
 
 def test_cells_agree(grid):
-    k = pt.cells(grid)
-    np.testing.assert_array_equal(k, vals(pt.init(grid, "cell")))
-    np.testing.assert_array_equal(pt.as_data_frame(grid, cells=True)["cell"], k)
+    k = grid.cells()
+    np.testing.assert_array_equal(k, vals(grid.init("cell")))
+    np.testing.assert_array_equal(grid.as_data_frame(cells=True)["cell"], k)
     np.testing.assert_array_equal([grid[int(i)][0] for i in k], vals(grid))
 
 
 def test_match(grid):
-    m = vals(pt.match_rast(grid, [7, 5]))
+    m = vals(grid.match([7, 5]))
     np.testing.assert_array_equal(m, [1, np.nan, 0, np.nan, np.nan, np.nan])
 
 
@@ -42,35 +42,35 @@ def test_select_range(grid):
     s = pt.rast([grid, grid * 10, grid * 100])
     i = pt.rast(nrows=2, ncols=3, vals=[0, 1, 2, 0, 3, np.nan])
     np.testing.assert_array_equal(
-        vals(pt.selectRange(s, i)), [5, 60, 700, 8, np.nan, np.nan])
+        vals(s.select_range(i)), [5, 60, 700, 8, np.nan, np.nan])
 
 
 def test_update(grid, tmp_path):
     f = str(tmp_path / "x.tif")
 
     def new():
-        return pt.write(pt.rast([grid, grid * 10]), f, overwrite=True)
+        return pt.rast([grid, grid * 10]).write(f, overwrite=True)
 
-    pt.update(new(), cells=[0, 5], values=[-1, -2], layer=0)
+    new().update(cells=[0, 5], values=[-1, -2], layer=0)
     np.testing.assert_array_equal(
-        pt.values(pt.rast(f)).T, [[-1, 6, 7, 8, 9, -2], [50, 60, 70, 80, 90, 100]])
-    pt.update(new(), cells=1, values=0, layer=[1])
+        pt.rast(f).values().T, [[-1, 6, 7, 8, 9, -2], [50, 60, 70, 80, 90, 100]])
+    new().update(cells=1, values=0, layer=[1])
     np.testing.assert_array_equal(
-        pt.values(pt.rast(f)).T, [[5, 6, 7, 8, 9, 10], [50, 0, 70, 80, 90, 100]])
+        pt.rast(f).values().T, [[5, 6, 7, 8, 9, 10], [50, 0, 70, 80, 90, 100]])
     # all layers
-    pt.update(new(), cells=2, values=0)
+    new().update(cells=2, values=0)
     np.testing.assert_array_equal(pt.rast(f)[2], [0, 0])
     with pytest.raises(IndexError):
-        pt.update(new(), cells=2, values=0, layer=2)
+        new().update(cells=2, values=0, layer=2)
 
 
 def test_geom(lux):
-    g = pt.geom(lux)
+    g = lux.geom()
     np.testing.assert_array_equal(np.unique(g[:, 0]), np.arange(12))
     assert g[:, 1].min() == 0
-    v = pt.vect(g, type="polygons", crs=lux.get_crs("wkt"))
-    np.testing.assert_allclose(pt.expanse(v), pt.expanse(lux))
-    d = pt.geom(lux, as_df=True)
+    v = pt.vect(g, type="polygons", crs=lux.crs)
+    np.testing.assert_allclose(v.expanse(), lux.expanse())
+    d = lux.geom(as_df=True)
     assert list(d.columns) == ["geom", "part", "x", "y", "hole"]
 
 
@@ -82,8 +82,8 @@ def test_geom_multiple_holes():
 
     m = np.array(sq(0, 0, 10, 0) + sq(1, 1, 2, 1) + sq(5, 5, 2, 2), dtype=float)
     v = pt.vect(m, type="polygons", crs="local")
-    assert all(pt.is_valid(v))
-    np.testing.assert_array_equal(np.unique(pt.geom(v)[:, 4]), [0, 1, 2])
+    assert all(v.is_valid())
+    np.testing.assert_array_equal(np.unique(v.geom()[:, 4]), [0, 1, 2])
 
 
 def test_subdatasets():
@@ -107,6 +107,6 @@ def test_text_labels(lux):
         ("NAME_2", list(lux["NAME_2"])),
     ]:
         fig, ax = plt.subplots()
-        pt.text(lux, labels, ax=ax)
+        lux.text(labels, ax=ax)
         assert [t.get_text() for t in ax.texts] == expected
         plt.close(fig)

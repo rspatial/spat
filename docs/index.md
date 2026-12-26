@@ -2,16 +2,16 @@
 
 **tappa** is a Python interface to the [terra](https://github.com/rspatial/terra)
 geospatial C++ library. It exposes the same core classes as the R package
-(`SpatRaster`, `SpatVector`, `SpatExtent`, …) and a function-level API that
-mirrors R `terra` so workflows port over with minimal renaming.
+(`SpatRaster`, `SpatVector`, `SpatExtent`, …). Their methods have the same names
+(in snake_case), arguments and default values as in R `terra`.
 
 ```python
 import tappa as pt
 
 r = pt.rast("elev.tif")
 e = pt.ext(0, 1, 0, 1)
-r2 = pt.crop(r, e)         # functional style (R-like)
-r2 = r.crop(e)             # method style (Pythonic)
+r2 = r.crop(e)
+r2.nrow, r2.names
 ```
 
 ```{toctree}
@@ -19,6 +19,7 @@ r2 = r.crop(e)             # method style (Pythonic)
 :caption: User guide
 
 getting-started
+r-to-python
 user-guide/index
 ```
 

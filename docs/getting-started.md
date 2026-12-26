@@ -66,21 +66,26 @@ print(r)
 
 # Crop to an extent and write the result
 e  = pt.ext(640000, 660000, 4170000, 4190000)
-r2 = pt.crop(r, e)
-pt.write(r2, "elevation_cropped.tif")
+r2 = r.crop(e)
+r2.write("elevation_cropped.tif")
 ```
 
-## Two calling styles
+## Methods and properties
 
-Almost every operation can be called either as a function (matching the R
-`terra` API) or as a method on the object:
+Everything you can do with an object is a method of that object. Methods return
+a new object, so they can be chained:
 
 ```python
-pt.crop(r, e)         #  R-like, functional
-r.crop(e)             #  Pythonic, method
-
-pt.aggregate(r, 2)    #  R-like
-r.aggregate(2)        #  Pythonic
+x = r.crop(e).aggregate(2, "mean")
 ```
 
-The two are equivalent.
+Simple attributes are properties. Assign to a property to change the object:
+
+```python
+r.nrow
+r.names
+r.names = ["elevation"]
+```
+
+Rows, columns, cells, layers and geometries are counted from zero. If you are
+used to R `terra`, see [From R terra to tappa](r-to-python.md).

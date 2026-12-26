@@ -10,46 +10,30 @@ import pytest
 
 pytest.importorskip("tappa._terra")
 
-from tappa._terra import SpatOptions
-from tappa._helpers import messages
-from tappa.rast import rast
-from tappa.extent import ext
-from tappa.generics import crop
-from tappa.window import setWindow
-from tappa.extract import extract
-from tappa.sample import spatSample
-
 from path_utils import skip_if_missing_inst_ex
+import tappa as pt
 
 
 def _c_stack(*layers):
-    opt = SpatOptions()
-    out = layers[0].deepcopy()
-    for L in layers[1:]:
-        out.addSource(L, True, opt)
-    return messages(out, "c_stack")
+    return pt.rast(list(layers))
 
 
 def _read_all_values(rr):
-    rr.readStart()
-    try:
-        return np.array(rr.readValues(0, rr.nrow(), 0, rr.ncol()), dtype=float)
-    finally:
-        rr.readStop()
+    return rr.values(mat=False)
 
 
 @pytest.fixture
 def logo():
-    return rast(skip_if_missing_inst_ex("logo.tif"))
+    return pt.rast(skip_if_missing_inst_ex("logo.tif"))
 
 
 def test_crop_and_window_values_match(logo):
     x = logo
     y = x * 1.0
-    e = ext(35, 55, 35, 55)
-    z = crop(x, e)
-    xw = setWindow(x, e)
-    yw = setWindow(y, e)
+    e = pt.ext(35, 55, 35, 55)
+    z = x.crop(e)
+    xw = x.set_window(e)
+    yw = y.set_window(e)
     np.testing.assert_array_almost_equal(_read_all_values(xw), _read_all_values(z))
     np.testing.assert_array_almost_equal(_read_all_values(yw), _read_all_values(z))
 
@@ -60,18 +44,18 @@ def test_spat_sample_windowed_equals_cropped_skipped(logo):
 
     x = logo
     y = x * 1.0
-    e = ext(35, 55, 35, 55)
-    z = crop(x, e)
-    xw = setWindow(x, e)
-    yw = setWindow(y, e)
+    e = pt.ext(35, 55, 35, 55)
+    z = x.crop(e)
+    xw = x.set_window(e)
+    yw = y.set_window(e)
     a = _c_stack(z, yw, xw)
 
     np.random.seed(1)
-    s = spatSample(xw, 4, method="random", cells=True)
+    s = xw.spat_sample(4, method="random", cells=True)
     np.random.seed(1)
-    sy = spatSample(yw, 4, method="random", cells=True)
+    sy = yw.spat_sample(4, method="random", cells=True)
     np.random.seed(1)
-    sz = spatSample(z, 4, method="random", cells=True)
+    sz = z.spat_sample(4, method="random", cells=True)
 
     for d in (s, sy, sz):
         assert isinstance(d, pd.DataFrame)
@@ -89,7 +73,7 @@ def test_spat_sample_windowed_equals_cropped_skipped(logo):
 
     # stacked raster: same seed → same cells; first sub-raster values match s
     np.random.seed(1)
-    sa = spatSample(a, 4, method="random", cells=True)
+    sa = a.spat_sample(4, method="random", cells=True)
     assert isinstance(sa, pd.DataFrame)
     assert len(sa) == 4
     np.testing.assert_array_equal(s["cell"].values, sa["cell"].values)
@@ -102,13 +86,13 @@ def test_spat_sample_same_shape(logo):
     """Non-seeded: windowed and cropped rasters yield same sample dimensions."""
     x = logo
     y = x * 1.0
-    e = ext(35, 55, 35, 55)
-    z = crop(x, e)
-    xw = setWindow(x, e)
-    yw = setWindow(y, e)
-    df1 = spatSample(xw, 4, method="random", cells=True)
-    df2 = spatSample(yw, 4, method="random", cells=True)
-    df3 = spatSample(z, 4, method="random", cells=True)
+    e = pt.ext(35, 55, 35, 55)
+    z = x.crop(e)
+    xw = x.set_window(e)
+    yw = y.set_window(e)
+    df1 = xw.spat_sample(4, method="random", cells=True)
+    df2 = yw.spat_sample(4, method="random", cells=True)
+    df3 = z.spat_sample(4, method="random", cells=True)
     import pandas as pd
 
     for d in (df1, df2, df3):
@@ -121,16 +105,16 @@ def test_extract_matrix_consistency(logo):
 
     x = logo
     y = x * 1.0
-    e = ext(35, 55, 35, 55)
-    z = crop(x, e)
-    xw = setWindow(x, e)
-    yw = setWindow(y, e)
+    e = pt.ext(35, 55, 35, 55)
+    z = x.crop(e)
+    xw = x.set_window(e)
+    yw = y.set_window(e)
     a = _c_stack(z, yw, xw)
     xy = 10.0 * np.column_stack([np.arange(-1, 7, dtype=float)] * 2)
-    e1 = extract(xw, xy)
-    e2 = extract(yw, xy)
-    e3 = extract(z, xy)
-    e4 = extract(a, xy)
+    e1 = xw.extract(xy)
+    e2 = yw.extract(xy)
+    e3 = z.extract(xy)
+    e4 = a.extract(xy)
     assert isinstance(e1, pd.DataFrame)
     v1 = e1.select_dtypes(include=[float, int]).to_numpy()
     v2 = e2.select_dtypes(include=[float, int]).to_numpy()
@@ -145,12 +129,12 @@ def test_extract_matrix_consistency(logo):
 def test_stacked_sample_columns_skipped_or_lite(logo):
     """R compares cbind(s,...) to spatSample(a); skip exact match, stack exists."""
     x = logo
-    e = ext(35, 55, 35, 55)
-    z = crop(x, e)
-    xw = setWindow(x, e)
-    yw = setWindow(x * 1.0, e)
+    e = pt.ext(35, 55, 35, 55)
+    z = x.crop(e)
+    xw = x.set_window(e)
+    yw = (x * 1.0).set_window(e)
     a = _c_stack(z, yw, xw)
-    df = spatSample(a, 4, method="random", cells=True)
+    df = a.spat_sample(4, method="random", cells=True)
     import pandas as pd
 
     assert isinstance(df, pd.DataFrame)

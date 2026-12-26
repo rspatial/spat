@@ -3,19 +3,17 @@ Tests ported from inst/tinytest/test_arith.R
 """
 import numpy as np
 import tappa as pt
-from tappa.values import setValues
-from tappa.rast import rast
 
 
 def _vals(r):
     """Return flat float array of all cell values."""
-    return np.array(r.readValues(0, r.nrow(), 0, r.ncol()), dtype=float)
+    return r.values(mat=False)
 
 
 def make_r():
     """2×2 raster filled with 0.5."""
-    r = rast(nrows=2, ncols=2)
-    return setValues(r, 0.5)
+    r = pt.rast(nrows=2, ncols=2)
+    return r.set_values(0.5)
 
 
 def test_scalar_minus_raster():

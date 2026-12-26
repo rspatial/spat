@@ -19,31 +19,27 @@ import matplotlib.pyplot as plt  # noqa: E402
 # ---------------------------------------------------------------------------
 
 def test_rast_stack_from_spatraster_list():
-    r1 = pt.set_values(pt.rast(nrows=4, ncols=5),
-                       np.arange(1, 21, dtype=float))
-    r2 = pt.set_values(pt.rast(nrows=4, ncols=5),
-                       np.arange(21, 41, dtype=float))
-    r3 = pt.set_values(pt.rast(nrows=4, ncols=5),
-                       np.arange(41, 61, dtype=float))
+    r1 = pt.rast(nrows=4, ncols=5).set_values(np.arange(1, 21, dtype=float))
+    r2 = pt.rast(nrows=4, ncols=5).set_values(np.arange(21, 41, dtype=float))
+    r3 = pt.rast(nrows=4, ncols=5).set_values(np.arange(41, 61, dtype=float))
 
     s = pt.rast([r1, r2, r3])
-    assert pt.nlyr(s) == 3
-    assert pt.nrow(s) == pt.nrow(r1)
-    assert pt.ncol(s) == pt.ncol(r1)
+    assert s.nlyr == 3
+    assert s.nrow == r1.nrow
+    assert s.ncol == r1.ncol
 
-    vals = pt.values(s)
+    vals = s.values()
     np.testing.assert_array_equal(vals[:, 0], np.arange(1, 21))
     np.testing.assert_array_equal(vals[:, 1], np.arange(21, 41))
     np.testing.assert_array_equal(vals[:, 2], np.arange(41, 61))
 
 
 def test_rast_stack_single_element_returns_deep_copy():
-    r = pt.set_values(pt.rast(nrows=2, ncols=2),
-                      np.array([1.0, 2.0, 3.0, 4.0]))
+    r = pt.rast(nrows=2, ncols=2).set_values(np.array([1.0, 2.0, 3.0, 4.0]))
     s = pt.rast([r])
-    assert pt.nlyr(s) == 1
+    assert s.nlyr == 1
     np.testing.assert_array_equal(
-        pt.values(s).ravel(), pt.values(r).ravel()
+        s.values().ravel(), r.values().ravel()
     )
 
 
@@ -66,7 +62,7 @@ def _make_line():
 
 def test_points_draws_on_existing_axes():
     fig, ax = plt.subplots()
-    out = pt.points(_make_points(), ax=ax, col="red", cex=2)
+    out = _make_points().points(ax=ax, col="red", cex=2)
     assert out is ax
     # one PathCollection per scatter call
     assert any(c.__class__.__name__ == "PathCollection" for c in ax.collections)
@@ -74,12 +70,12 @@ def test_points_draws_on_existing_axes():
 
 def test_points_rejects_non_point_input():
     with pytest.raises(ValueError, match="expected 'points'"):
-        pt.points(_make_polygon())
+        _make_polygon().points()
 
 
 def test_lines_handles_polygon_by_closing_ring():
     fig, ax = plt.subplots()
-    pt.lines(_make_polygon(), ax=ax, col="blue", lwd=2)
+    _make_polygon().lines(ax=ax, col="blue", lwd=2)
     # Should produce at least one Line2D with closed coordinates
     line2ds = [ln for ln in ax.lines]
     assert len(line2ds) == 1
@@ -91,7 +87,7 @@ def test_lines_handles_polygon_by_closing_ring():
 
 def test_lines_converts_points_to_connected_segments():
     fig, ax = plt.subplots()
-    pt.lines(_make_points(), ax=ax, col="red", lwd=2)
+    _make_points().lines(ax=ax, col="red", lwd=2)
     assert len(ax.lines) == 1
     xs, ys = ax.lines[0].get_data()
     assert len(xs) == 3
@@ -100,7 +96,7 @@ def test_lines_converts_points_to_connected_segments():
 
 def test_polys_filled_default_outline_only():
     fig, ax = plt.subplots()
-    pt.polys(_make_polygon(), ax=ax, col="yellow", border="black", lwd=3)
+    _make_polygon().polys(ax=ax, col="yellow", border="black", lwd=3)
     patches = ax.patches
     assert len(patches) == 1
     p = patches[0]
@@ -112,16 +108,15 @@ def test_polys_filled_default_outline_only():
 
 def test_polys_rejects_non_polygon():
     with pytest.raises(ValueError, match="expected 'polygons'"):
-        pt.polys(_make_line())
+        _make_line().polys()
 
 
 def test_overlays_compose_on_a_raster_axes():
     """`pt.plot(r)` -> `pt.points(...)` should land on the same Axes."""
-    r = pt.set_values(pt.rast(nrows=4, ncols=4, xmin=0, xmax=4, ymin=0, ymax=4),
-                      np.arange(1, 17, dtype=float))
-    ax = pt.plot(r, figsize=(3, 3))
+    r = pt.rast(nrows=4, ncols=4, xmin=0, xmax=4, ymin=0, ymax=4).set_values(np.arange(1, 17, dtype=float))
+    ax = r.plot(figsize=(3, 3))
     pts = _make_points()
-    pt.points(pts, ax=ax, col="red", cex=2)
+    pts.points(ax=ax, col="red", cex=2)
     # Existing image artists for raster + at least one scatter on the same Axes.
     assert any(im.__class__.__name__ == "AxesImage" for im in ax.images)
     assert any(c.__class__.__name__ == "PathCollection" for c in ax.collections)

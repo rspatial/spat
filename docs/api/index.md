@@ -1,44 +1,10 @@
 # API reference
 
-The full public API of {mod}`tappa`. Every entry below is auto-generated from
-the in-source NumPy-style docstrings; if something is missing from a function's
-documentation, edit the docstring in `src/tappa/...py` and rebuild.
+Objects are created with a function in the {mod}`tappa` module. Everything else
+is a method or a property of these objects. This reference is generated from
+the docstrings in the source code.
 
-## Top-level package
-
-```{eval-rst}
-.. automodule:: tappa
-   :no-members:
-```
-
-## Core C++ classes
-
-These classes are exposed by the compiled extension (`tappa._terra`) and are
-re-exported from the top-level package. Method-style operations like
-`r.crop(e)` are attached at import time by `register_methods()`.
-
-```{eval-rst}
-.. autosummary::
-   :toctree: _autosummary
-   :nosignatures:
-
-   tappa.SpatRaster
-   tappa.SpatVector
-   tappa.SpatExtent
-   tappa.SpatRasterStack
-   tappa.SpatRasterCollection
-   tappa.SpatVectorCollection
-   tappa.SpatVectorProxy
-   tappa.SpatDataFrame
-   tappa.SpatFactor
-   tappa.SpatCategories
-   tappa.SpatTime_v
-   tappa.SpatSRS
-   tappa.SpatOptions
-   tappa.SpatMessages
-```
-
-## Constructors
+## Creating objects
 
 ```{eval-rst}
 .. autosummary::
@@ -48,60 +14,34 @@ re-exported from the top-level package. Method-style operations like
    tappa.rast
    tappa.vect
    tappa.ext
-   tappa.crs
+   tappa.sds
+   tappa.sprc
 ```
 
-## Submodules
-
-The functional API is organised into thematic submodules. Each submodule is
-also reachable directly (e.g. `tappa.buffer`, `tappa.intersect`, `tappa.write`).
+## Classes
 
 ```{eval-rst}
 .. autosummary::
    :toctree: _autosummary
-   :recursive:
    :nosignatures:
 
-   tappa.aggregate
-   tappa.app
-   tappa.arith
-   tappa.cells
-   tappa.coerce
-   tappa.crosstab
-   tappa.crs
-   tappa.dispatch
-   tappa.distance
-   tappa.extent
-   tappa.extract
-   tappa.flowAccumulation
-   tappa.focal
-   tappa.freq
-   tappa.generics
-   tappa.geom
-   tappa.init
-   tappa.levels
-   tappa.math
-   tappa.merge
-   tappa.methods
-   tappa.names
-   tappa.pitfinder
-   tappa.plot
-   tappa.rast
-   tappa.rasterize
-   tappa.relate
-   tappa.sample
-   tappa.sds
-   tappa.show
-   tappa.spatvec
-   tappa.sprc
-   tappa.stats
-   tappa.subset
+   tappa.SpatRaster
+   tappa.SpatVector
+   tappa.SpatExtent
+   tappa.SpatRasterDataset
+   tappa.SpatRasterCollection
+```
+
+## Helper functions
+
+```{eval-rst}
+.. autosummary::
+   :toctree: _autosummary
+   :nosignatures:
+
+   tappa.focal_mat
+   tappa.distance_xy
+   tappa.distance_points
+   tappa.proj_pipelines
    tappa.tessellate
-   tappa.tileApply
-   tappa.time
-   tappa.values
-   tappa.vect
-   tappa.window
-   tappa.write
-   tappa.zonal
 ```

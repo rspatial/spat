@@ -4,31 +4,29 @@ Tests ported from inst/tinytest/test_freq.R
 from collections import Counter
 
 import numpy as np
-from tappa.rast import rast
-from tappa.values import setValues
-from tappa.generics import freq
+import tappa as pt
 
 
 class TestFreq:
     def setup_method(self):
         np.random.seed(2)
-        r = rast(nrows=10, ncols=10)
+        r = pt.rast(nrows=10, ncols=10)
         vals = np.random.choice(np.arange(1, 6), size=100)
-        self.r = setValues(r, vals.astype(float))
+        self.r = r.set_values(vals.astype(float))
         self.vals = vals
 
     def test_freq_returns_dataframe(self):
         import pandas as pd
 
-        f = freq(self.r)
+        f = self.r.freq()
         assert isinstance(f, pd.DataFrame)
 
     def test_freq_columns(self):
-        f = freq(self.r)
+        f = self.r.freq()
         assert list(f.columns) == ["layer", "value", "count"]
 
     def test_freq_counts_match(self):
-        f = freq(self.r)
+        f = self.r.freq()
         tbl = Counter(self.vals.tolist())
         f_sorted = f.sort_values("value").reset_index(drop=True)
         expected_vals = sorted(tbl.keys())
@@ -38,7 +36,7 @@ class TestFreq:
 
     def test_freq_value_filter(self):
         tbl = Counter(self.vals.tolist())
-        f = freq(self.r, value=5)
+        f = self.r.freq(value=5)
         assert f["count"].iloc[0] == tbl[5]
 
 

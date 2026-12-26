@@ -1,0 +1,298 @@
+"""
+extract.py — extract raster values at points, lines, or polygons.
+"""
+from __future__ import annotations
+
+from typing import Callable, List, Optional, TYPE_CHECKING, Union
+
+import numpy as np
+
+from .._terra import SpatRaster, SpatVector
+from ._helpers import messages, spatoptions
+
+if TYPE_CHECKING:
+    import pandas as pd
+
+
+# functions that terra can compute while extracting
+_EXTRACT_FUNS = {
+    "sum", "mean", "median", "modal", "min", "max", "prod", "any", "all",
+    "sd", "std", "first",
+}
+
+
+def _extract_summarize(x, y, fun, na_rm, touches, small, weights, exact, opt):
+    """One row per geometry of *y* (lines or polygons), one column per layer."""
+    import pandas as pd
+    from .names import _cpp_layer_names
+
+    nms = _cpp_layer_names(x)
+    nl = x.nlyr()
+    fun_str = fun if isinstance(fun, str) else getattr(fun, "__name__", "")
+    if fun_str in _EXTRACT_FUNS:
+        if (weights or exact) and fun_str not in ("mean", "sum", "min", "max"):
+            raise ValueError(
+                "extract: with 'weights' or 'exact', fun must be one of "
+                "'mean', 'sum', 'min', 'max'")
+        flat = x.extractVectorFlat(y, [fun_str], na_rm, touches, small, "",
+                                   False, False, weights, exact, opt)
+        messages(x, "extract")
+        return pd.DataFrame(np.array(flat, dtype=float).reshape(-1, nl), columns=nms)
+
+    if not callable(fun):
+        raise ValueError(f"extract: unknown function: {fun!r}")
+    if weights or exact:
+        raise ValueError(
+            "extract: 'weights' and 'exact' cannot be used with a custom function")
+    flat = x.extractVectorFlat(y, [""], False, touches, small, "",
+                               False, False, False, False, opt)
+    messages(x, "extract")
+    e = np.array(flat, dtype=float).reshape(-1, nl + 1)
+    out = np.full((y.nrow(), nl), np.nan)
+    for i in range(y.nrow()):
+        v = e[e[:, 0] == i + 1, 1:]  # 1-based IDs
+        for j in range(nl):
+            z = v[:, j]
+            if na_rm:
+                z = z[~np.isnan(z)]
+            if z.size > 0:
+                out[i, j] = fun(z)
+    return pd.DataFrame(out, columns=nms)
+
+
+def _flat_extract_to_dataframe(
+    flat: List[float],
+    *,
+    geo: str,
+    nl: int,
+    nc: int,
+    cn: List[str],
+    cells: bool,
+) -> "pd.DataFrame":
+    """Reshape ``extractVectorFlat`` output like R ``extract.R`` (matrix + colnames)."""
+    import pandas as pd
+
+    e = np.asarray(flat, dtype=float)
+    if e.size == 0:
+        return pd.DataFrame(columns=cn)
+
+    if geo == "points":
+        if nc == nl:
+            nrow = e.size // nc
+            mat = e.reshape((nc, nrow), order="F").T
+        else:
+            nrow = e.size // nc
+            mat = e.reshape((nrow, nc), order="C")
+        ids = np.arange(0, nrow, dtype=float)
+        arr = np.column_stack([ids, mat])
+    else:
+        ncol = nc + 1
+        nrow = e.size // ncol
+        arr = e.reshape((nrow, ncol), order="C")
+        arr[:, 0] -= 1  # 1-based in C++
+
+    df = pd.DataFrame(arr, columns=list(cn))
+    return df
+
+
+def extract(
+    x: Union[SpatRaster, SpatVector],
+    y: Union[SpatVector, "np.ndarray", "pd.DataFrame", List],
+    *,
+    method: str = "simple",
+    layer: Optional[Union[int, str, "SpatRaster"]] = None,
+    fun: Optional[Union[str, Callable]] = None,
+    na_rm: bool = False,
+    bind: bool = False,
+    raw: bool = False,
+    cells: bool = False,
+    xy: bool = False,
+    id: bool = True,
+    weights: bool = False,
+    exact: bool = False,
+    touches: Optional[bool] = None,
+    small: bool = True,
+    factors: bool = False,
+    filename: str = "",
+    overwrite: bool = False,
+) -> "pd.DataFrame":
+    """
+    Extract raster values at spatial locations.
+
+    Parameters
+    ----------
+    x : SpatRaster
+        Raster with values to extract.
+    y : SpatVector, array, or list
+        Locations.  Points, lines, or polygons.  Can also be a matrix or
+        list of ``[x_coord, y_coord]`` pairs.
+    method : str
+        ``"simple"`` (cell-centre, default) or ``"bilinear"``
+        (4-cell bilinear interpolation; points only).
+    layer : int, str, or SpatRaster, optional
+        Variable-layer extraction: start layer index per feature (0-based),
+        or a SpatRaster whose values give per-cell start indices.
+    fun : str or callable, optional
+        Aggregation function for polygons/lines (ignored for points).  A
+        custom function gets a 1-D array with the values of one layer for one
+        geometry.  If None, all intersecting values are returned.
+    na_rm : bool
+        Ignore NA values when aggregating.
+    bind : bool
+        Append extracted values to the attribute table of *y*.
+    raw : bool
+        Return numeric matrix without conversion of factor levels.
+    cells : bool
+        Include cell numbers in the output.
+    xy : bool
+        Include x/y coordinates in the output.
+    ID : bool
+        Include (0-based) feature IDs in the output.
+    weights : bool
+        Include fractional cell coverage weights (polygons only).
+    exact : bool
+        Compute exact fractional weights (slower).
+    touches : bool, optional
+        Include all cells that are touched by lines or polygons, not only
+        those on the line render path or whose center is inside a polygon.
+        The default is True for lines and False for polygons.
+    small : bool
+        Include cells where the polygon is smaller than a cell.
+    factors : bool
+        Return factor levels as strings rather than integers.
+    filename : str
+    overwrite : bool
+
+    Returns
+    -------
+    pandas.DataFrame
+    """
+    try:
+        import pandas as pd
+    except ImportError:
+        raise ImportError("pandas is required for extract()")
+    from ._helpers import _get_spat_df
+
+    # Coerce y to SpatVector if needed
+    if not isinstance(y, SpatVector):
+        from .vect import vect
+        y = vect(y)
+
+    # SpatVector × SpatVector: spatial join. For each feature in *y*, return
+    # the attributes of *x* whose geometry contains it (point-in-polygon, etc).
+    if isinstance(x, SpatVector):
+        # Use the C++ relate matrix to find which x-feature each y intersects.
+        from .relate import relate as _relate
+        rel = np.asarray(_relate(x, y, "intersects"), dtype=bool)
+        # rel has shape (nrow_x, nrow_y); for each y find the first matching x.
+        ny = y.nrow()
+        x_df = _get_spat_df(x.df)
+        if x_df is None:
+            x_df = pd.DataFrame()
+        rows = []
+        for j in range(ny):
+            hits = np.flatnonzero(rel[:, j])
+            if hits.size == 0:
+                row = {col: np.nan for col in x_df.columns}
+            else:
+                row = x_df.iloc[int(hits[0])].to_dict() if not x_df.empty else {}
+            rows.append(row)
+        out = pd.DataFrame(rows, columns=list(x_df.columns))
+        if id:
+            out.insert(0, "id.y", np.arange(0, ny, dtype=int))
+        return out
+
+    opt = spatoptions(filename, overwrite)
+
+    if layer is not None:
+        raise NotImplementedError("extract(..., layer=...) is not implemented in the Python API yet")
+
+    if touches is None:
+        touches = y.type() == "lines"
+
+    geo = y.type()
+    if fun is not None and geo != "points":
+        df = _extract_summarize(x, y, fun, na_rm, touches, small, weights, exact, opt)
+        if id:
+            df.insert(0, "ID", range(0, len(df)))
+        if bind:
+            y_df = _get_spat_df(y.df)
+            if y_df is not None and len(y_df) == len(df):
+                df = pd.concat([y_df.reset_index(drop=True), df], axis=1)
+        return df
+
+    flat = x.extractVectorFlat(y, [""], False, touches, small, method, cells, xy, weights, exact, opt)
+    messages(x, "extract")
+
+    nl = x.nlyr()
+    nc = nl
+    from .names import _cpp_layer_names
+    names = _cpp_layer_names(x)
+    cn: List[str] = ["ID"] + names
+    if cells:
+        cn.append("cell")
+        nc += 1
+    if xy:
+        cn.extend(["x", "y"])
+        nc += 2
+    if weights:
+        cn.append("weight")
+        nc += 1
+    elif exact:
+        cn.append("fraction")
+        nc += 1
+
+    df = _flat_extract_to_dataframe(flat, geo=geo, nl=nl, nc=nc, cn=cn, cells=cells)
+
+    if not id and "ID" in df.columns:
+        df = df.drop(columns=["ID"])
+
+    if factors:
+        cats = x.getCategories()
+        for i, cat in enumerate(cats):
+            lnm = names[i]
+            ct_df = _get_spat_df(cat.df) if cat.df.nrow > 0 else None
+            if ct_df is not None and lnm in df.columns:
+                idx_col = ct_df.columns[0]
+                lbl_col = ct_df.columns[cat.index + 1] if cat.index + 1 < len(ct_df.columns) else ct_df.columns[-1]
+                mapping = dict(zip(ct_df[idx_col], ct_df[lbl_col]))
+                df[lnm] = df[lnm].map(mapping)
+
+    if bind:
+        y_df = _get_spat_df(y.df)
+        if y_df is not None and len(y_df) == len(df):
+            df = pd.concat([y_df.reset_index(drop=True), df.reset_index(drop=True)], axis=1)
+
+    return df
+
+
+def extract_xy(
+    x: SpatRaster,
+    xy: Union["np.ndarray", List],
+    method: str = "simple",
+) -> "pd.DataFrame":
+    """
+    Extract raster values at x/y coordinate pairs.
+
+    Parameters
+    ----------
+    x : SpatRaster
+    xy : array-like, shape (n, 2)
+        Coordinate pairs (x_col, y_col).
+    method : str
+        ``"simple"`` or ``"bilinear"``.
+
+    Returns
+    -------
+    pandas.DataFrame with columns matching layer names.
+    """
+    from .vect import vect
+
+    xy_arr = np.asarray(xy, dtype=float)
+    if xy_arr.ndim == 1:
+        xy_arr = xy_arr.reshape(1, -1)
+    if xy_arr.shape[1] < 2:
+        raise ValueError("xy must have at least 2 columns")
+
+    pts = vect(xy_arr[:, :2], type="points", crs=x.get_crs("wkt"))
+    return extract(x, pts, method=method)

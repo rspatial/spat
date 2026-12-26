@@ -176,24 +176,25 @@ pip install -e .
 ## Usage
 
 ```python
-import tappa
+import tappa as pt
 import matplotlib.pyplot as plt
 
 # Create / read a raster
 f = "https://github.com/rspatial/terra/raw/refs/heads/master/inst/ex/elev.tif"
-r = tappa.rast(f)
-e = tappa.ext(6, 6.4, 49.5, 50)
+r = pt.rast(f)
+e = pt.ext(6, 6.4, 49.5, 50)
 x = r.crop(e)
 
 # Inspect
 print(r)
+r.nrow, r.ncol, r.names, r.crs
 
 # Plot
-tappa.plot(r)
+r.plot()
 plt.show()
 
 # Work with extents
-e = tappa.ext(-180, 180, -90, 90)
+e = pt.ext(-180, 180, -90, 90)
 print(e)
 
 # Arithmetic operators
@@ -203,9 +204,15 @@ mask = r > 500
 
 # Vector
 ff = "https://github.com/rspatial/terra/raw/refs/heads/master/inst/ex/lux.shp"
-v = tappa.vect(ff)
+v = pt.vect(ff)
 v
+r.extract(v, fun="mean", na_rm=True)
 ```
+
+tappa has the same functionality, names and default values as R terra, but it
+uses methods (`r.crop(e)`, not `crop(r, e)`), snake_case names, properties for
+simple attributes (`r.nrow`), and it starts counting at zero. See
+[From R terra to tappa](docs/r-to-python.md).
 
 ---
 

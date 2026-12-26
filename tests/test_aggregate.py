@@ -5,19 +5,17 @@ import math
 import numpy as np
 import pytest
 import tappa as pt
-from tappa.rast import rast
-from tappa.values import setValues
 
 
 def _vals(r):
-    return np.array(r.readValues(0, r.nrow(), 0, r.ncol()), dtype=float)
+    return r.values(mat=False)
 
 
 def make_r():
     """4×4 raster with values NA, 2..16."""
-    r = rast(nrows=4, ncols=4, xmin=0, xmax=1, ymin=0, ymax=1)
+    r = pt.rast(nrows=4, ncols=4, xmin=0, xmax=1, ymin=0, ymax=1)
     v = [float("nan")] + list(range(2, 17))
-    return setValues(r, v)
+    return r.set_values(v)
 
 
 def _approx_or_nan(a, e):
@@ -50,9 +48,7 @@ def test_aggregate_multilayer_mean():
     """Two-layer raster: mean without na_rm propagates NA in both layers."""
     r = make_r()
     r2 = r * 2
-    opt = pt.SpatOptions()
-    rr = r.deepcopy()
-    rr.addSource(r2, True, opt)
+    rr = pt.rast([r, r2])
 
     f = rr.aggregate(2, "mean", na_rm=False)
     result = _vals(f)
@@ -66,9 +62,7 @@ def test_aggregate_multilayer_mean():
 def test_aggregate_multilayer_mean_na_rm():
     r = make_r()
     r2 = r * 2
-    opt = pt.SpatOptions()
-    rr = r.deepcopy()
-    rr.addSource(r2, True, opt)
+    rr = pt.rast([r, r2])
 
     f = rr.aggregate(2, "mean", na_rm=True)
     result = _vals(f)
@@ -79,9 +73,7 @@ def test_aggregate_multilayer_mean_na_rm():
 def test_aggregate_multilayer_min_na_rm():
     r = make_r()
     r2 = r * 2
-    opt = pt.SpatOptions()
-    rr = r.deepcopy()
-    rr.addSource(r2, True, opt)
+    rr = pt.rast([r, r2])
 
     f = rr.aggregate(2, "min", na_rm=True)
     result = _vals(f)

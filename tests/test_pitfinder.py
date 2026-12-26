@@ -2,11 +2,7 @@
 Tests ported from inst/tinytest/test_pitfinder.R
 """
 import numpy as np
-
-from tappa.rast import rast
-from tappa.extent import ext
-from tappa.values import setValues
-from tappa.generics import pitfinder, terrain
+import tappa as pt
 
 
 def test_pitfinder():
@@ -24,13 +20,13 @@ def test_pitfinder():
 
     # R: rast(matrix) → extent c(0, ncol, 0, nrow)
     nrow, ncol = elev.shape
-    r_elev = rast(nrows=nrow, ncols=ncol, extent=ext(0, ncol, 0, nrow))
-    r_elev = setValues(r_elev, elev.astype(float).ravel(order="C"))
+    r_elev = pt.rast(nrows=nrow, ncols=ncol, extent=pt.ext(0, ncol, 0, nrow))
+    r_elev = r_elev.set_values(elev.astype(float).ravel(order="C"))
 
-    flowdir = terrain(r_elev, "flowdir")
-    pits = pitfinder(flowdir)
+    flowdir = r_elev.terrain("flowdir")
+    pits = flowdir.pitfinder()
 
-    v = np.array(pits.readValues(0, pits.nrow(), 0, pits.ncol()), dtype=float)
+    v = pits.values(mat=False)
     nonzero = np.where(~np.isnan(v) & (v != 0))[0]
     # R 1-based cells 77,86,239,248 → 0-based 76,85,238,247
     expected_cells = {76, 85, 238, 247}

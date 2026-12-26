@@ -10,54 +10,45 @@ import pytest
 
 pytest.importorskip("tappa._terra")
 
-from tappa.rast import rast
-from tappa.vect import vect
-from tappa.spatvec import geomtype, is_lines, is_polygons, is_points, perim, expanse as area
-from tappa.dispatch import buffer
-from tappa.geom import simplify_geom
-from tappa.extent import ext
-from tappa.relate import is_related
-
 from path_utils import skip_if_missing_inst_ex
+import tappa as pt
 
 
 @pytest.fixture
 def lux():
-    return vect(skip_if_missing_inst_ex("lux.shp"))
+    return pt.vect(skip_if_missing_inst_ex("lux.shp"))
 
 
 def test_geomtype_and_measures(lux):
     v = lux
-    g0 = geomtype(v)
-    assert isinstance(g0, list)
-    assert str(g0[0]).lower() == "polygons"
-    assert is_polygons(v)
-    assert not is_lines(v)
-    assert not is_points(v)
-    p = perim(v)
-    a = area(v)
+    assert v.geomtype == "polygons"
+    assert v.is_polygons
+    assert not v.is_lines
+    assert not v.is_points
+    p = v.perim()
+    a = v.expanse()
     assert np.all(np.array(p) > 0)
     assert np.all(np.array(a) > 0)
 
 
 def test_buffer_increases_area(lux):
     v = lux
-    b = buffer(v.subset_rows([0]), 500)
-    assert area(b)[0] > area(v.subset_rows([0]))[0]
+    b = v.subset([0]).buffer(500)
+    assert b.expanse()[0] > v.subset([0]).expanse()[0]
 
 
 def test_simplify_reduces_segments(lux):
     v = lux
-    simp = simplify_geom(v.subset_rows([0]), 100)
-    assert simp.nrow() >= 1
+    simp = v.subset([0]).simplify_geom(100)
+    assert simp.nrow >= 1
 
 
 def test_empty_extent_constructor():
-    e = ext()
-    assert not e.valid
+    e = pt.ext()
+    assert not e.is_valid
 
 
 def test_relate_equals_self(lux):
     v = lux
-    a = v.subset_rows([0])
-    assert bool(is_related(a, a, "equals")[0])
+    a = v.subset([0])
+    assert bool(a.is_related(a, "equals")[0])

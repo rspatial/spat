@@ -5,9 +5,6 @@ import math
 import numpy as np
 import pytest
 import tappa as pt
-from tappa.rast import rast
-from tappa.vect import vect
-from tappa.rasterize import rasterize
 
 from path_utils import skip_if_missing_inst_ex
 
@@ -23,17 +20,17 @@ def test_rasterize_cover_by_id():
     first polygon and ~98.5% for the fifth.
     """
     f = find_lux()
-    v = vect(f)
-    r = rast(v, ncols=75, nrows=100)
-    z = rasterize(v, r, cover=True, by="ID_2")
+    v = pt.vect(f)
+    r = pt.rast(v, ncols=75, nrows=100)
+    z = v.rasterize(r, cover=True, by="ID_2")
 
     # R: z[30*75+28]  → 1-based cell index
     cell_idx = 30 * 75 + 28 - 1  # convert to 0-based
-    nr = z.nrow()
-    nc = z.ncol()
-    nl = z.nlyr()
+    nr = z.nrow
+    nc = z.ncol
+    nl = z.nlyr
 
-    all_vals = np.array(z.readValues(0, nr, 0, nc), dtype=float)
+    all_vals = z.values(mat=False)
     # Reshape to (ncell, nlyr)
     cell_vals = all_vals.reshape(nc * nr // nc, nc * nl // nl, order='F') \
         if False else all_vals  # keep flat; we need cell_idx-th position per layer
