@@ -1,8 +1,10 @@
 # spat
 
-spat is the Python version of the *R* [terra package](https://github.com/rspatial/terra).
+`spat` is an *Python* module for spatial data analysis. It has methods for spatial data analysis with vector (points, lines, polygons) and raster (grid) data. Methods for vector data include geometric operations such as intersect and buffer. Raster methods include local, focal, global, zonal and geometric operations. The predict and interpolate methods facilitate the use of regression type (interpolation, machine learning) models for spatial prediction, including with satellite remote sensing data. Processing of very large files is supported. 
 
-Note that this is an alpha (very early) version!
+There are tutorials at [rspatial.org](https://rspatial.org/spat/index.html). It is the *Python* version of the *R* [terra package](https://github.com/rspatial/terra).
+
+Note that this is an beta (early) version!
 
 Please try it, and report any bugs you find or suggestions you may have.
 
