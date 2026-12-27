@@ -9,63 +9,81 @@ Please try it, and report any bugs you find or suggestions you may have.
 
 ---
 
-## Requirements
-
-| Dependency | Minimum version |
-|---|---|
-| Python | 3.9 |
-| CMake | 3.18 |
-| C++ compiler | C++17 (MSVC 2019+, GCC 9+, Clang 10+) |
-| GDAL | 3.0 |
-| GEOS | 3.8 |
-| PROJ | 6.0 |
-| pybind11 | 2.12 |
-| scikit-build-core | 0.9 |
-| numpy | 1.20 |
-| pandas | 1.3 |
-| matplotlib | 3.7 (for plotting) |
-| netCDF4 | (only for `write_cdf`) |
-| patsy | (only for `regress` with a formula) |
-
----
-
-
 ## Installation
 
-`pip install spat`
+### Windows
 
+```
+pip install spat
+```
 
-## Installation from source 
+This installs a ready-made package for 64-bit Python 3.9 to 3.14. It includes GDAL,
+GEOS and PROJ; you do not need to install these, or a compiler. It cannot read HDF4 files.
 
-### Linux
+### Linux and macOS
+
+There are no ready-made packages for Linux and macOS. `pip` compiles spat from source,
+and that takes a while. You first need to install GDAL, GEOS and PROJ, and a C++ compiler:
 
 ```bash
 # Debian / Ubuntu
-sudo apt-get install -y libgdal-dev libgeos-dev libproj-dev cmake
+sudo apt-get install -y build-essential cmake pkg-config libgdal-dev libgeos-dev libproj-dev
 
 # Fedora / RHEL
-sudo dnf install -y gdal-devel geos-devel proj-devel cmake
+sudo dnf install -y gcc-c++ make cmake pkgconf gdal-devel geos-devel proj-devel
 
-cd /path/to/spat
-python3 -m venv .venv
-source .venv/bin/activate
-pip install scikit-build-core pybind11 numpy pandas matplotlib
-pip install -e .
+# macOS (Homebrew)
+xcode-select --install
+brew install cmake pkg-config gdal geos proj
 ```
 
----
-
-### macOS
+You can then install spat, preferably in a virtual environment:
 
 ```bash
-brew install gdal geos proj cmake
-
-cd /path/to/spat
 python3 -m venv .venv
 source .venv/bin/activate
-pip install scikit-build-core pybind11 numpy pandas matplotlib
-pip install -e .
+pip install spat
 ```
+
+### Optional packages
+
+Some methods need another package. You can install these together with spat:
+
+| Install with | Adds | Needed for |
+|---|---|---|
+| `pip install "spat[plot]"` | matplotlib | making maps and other plots |
+| `pip install "spat[netcdf]"` | netCDF4 | `write_cdf` |
+| `pip install "spat[formula]"` | patsy | `regress` with a formula |
+
+### Development version
+
+On Linux and macOS, with the libraries mentioned above:
+
+```bash
+pip install git+https://github.com/rspatial/spat
+```
+
+or, to work on the code:
+
+```bash
+git clone https://github.com/rspatial/spat
+cd spat
+pip install -e ".[plot]"
+```
+
+### Requirements
+
+To use spat you need Python (>= 3.9), numpy (>= 1.20) and pandas (>= 1.3). `pip` installs numpy and pandas.
+
+To compile it, you also need:
+
+| Dependency | Minimum version |
+|---|---|
+| C++ compiler | C++17 (MSVC 2019+, GCC 9+, Clang 10+) |
+| CMake | 3.18 |
+| GDAL | 3.0 |
+| GEOS | 3.8 |
+| PROJ | 6.0 |
 
 ---
 

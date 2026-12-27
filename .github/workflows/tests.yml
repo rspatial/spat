@@ -21,7 +21,7 @@ jobs:
       matrix:
         python-version: ["3.10", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install system dependencies (GDAL/GEOS/PROJ)
         run: |
@@ -30,7 +30,7 @@ jobs:
             libgdal-dev libgeos-dev libproj-dev \
             cmake pkg-config build-essential
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
