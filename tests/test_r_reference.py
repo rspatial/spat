@@ -91,7 +91,8 @@ def new_methods():
     bm = l.extract(spat.vect(np.array([[10, 10], [50, 30], [70, 60.0]]), crs=l.crs), id=False)
     z = v.rasterize(r, "ID_1")
     h = ((z == 2) & (((z.init("cell") + 1) % 7) == 0)).ifel(np.nan, z)
-    ln = line((5.8, 49.6), (6.3, 50), (6.1, 49.5))
+    # not through the corners of cells; whether these are touched depends on the GDAL version
+    ln = line((5.803, 49.607), (6.297, 50.004), (6.106, 49.511))
     ll = line((5.8, 49.6), (6.4, 50))
     n = spat.netw(v.as_lines())
 
@@ -284,10 +285,14 @@ def test_all_reference_values_are_used():
     assert set(CASES) == set(REF)
 
 
+# The GDAL viewshed algorithm changed after version 3.8: one more cell is visible (93 instead of 92)
+RTOL = {"viewshed": 0.025}
+
+
 @pytest.mark.parametrize("name", list(CASES))
 @pytest.mark.filterwarnings("ignore")
 def test_same_as_r(name):
     if name in ("regress_quad",):
         pytest.importorskip("patsy")
     x = np.asarray(CASES[name](), dtype=float).ravel()
-    np.testing.assert_allclose(x, REF[name], rtol=2e-5, atol=1e-6)
+    np.testing.assert_allclose(x, REF[name], rtol=RTOL.get(name, 2e-5), atol=1e-6)

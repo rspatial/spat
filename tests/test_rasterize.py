@@ -85,3 +85,16 @@ def test_rasterize_function():
         p.rasterize(r, "v", fun="unknown")
     with pytest.raises(ValueError):
         p.buffer(0.1).rasterize(r, "v", fun=np.ptp)
+
+
+def test_rasterize_update():
+    # the same as in R terra
+    v = spat.vect(["POLYGON ((0 0, 2 0, 2 1, 0 1, 0 0))", "POLYGON ((1 0, 3 0, 3 1, 1 1, 1 0))"], crs="local")
+    v["z"] = [2.0, 6.0]
+    y = spat.rast(nrows=1, ncols=5, xmin=0, xmax=5, ymin=0, ymax=1, crs="local", vals=np.arange(11, 16))
+    for fun, expected in {
+        "sum": [13, 20, 19, 14, 15], "count": [12, 14, 14, 14, 15],
+        "mean": [2, 4, 6, 14, 15], "min": [2, 2, 6, 14, 15],
+    }.items():
+        x = v.rasterize(y, "z", fun=fun, update=True)
+        np.testing.assert_array_equal(x.values().ravel(), expected, err_msg=fun)

@@ -7,6 +7,9 @@ __pycache__/
 *.so
 *.o
 
+wheels/
+testspat/
+
 # Sphinx docs build artefacts
 docs/_build/
 docs/api/_autosummary/

@@ -245,15 +245,18 @@ def _wopt_doc(doc: Optional[str]) -> Optional[str]:
     """Describe *wopt* at the end of the list of parameters."""
     if not doc:
         return doc
+    doc = inspect.cleandoc(doc)
     text = textwrap.fill(_WOPT_DOC, 76, break_long_words=False, break_on_hyphens=False)
-    if re.search(r"^Parameters\n-+$", doc, flags=re.M):
+    m = re.search(r"^Parameters\n-+$", doc, flags=re.M)
+    if m is not None:
         new = "wopt : dict, optional\n" + textwrap.indent(text, "    ")
-        end = re.search(r"\n\n(?=[A-Z]\w+\n-+\n)", doc[doc.index("Parameters"):])
-        i = len(doc) if end is None else doc.index("Parameters") + end.start()
+        end = re.search(r"\n\n(?=[A-Z]\w+\n-+\n)", doc[m.start():])
+        i = len(doc) if end is None else m.start() + end.start()
         return doc[:i].rstrip() + "\n" + new + "\n" + doc[i:]
-    if re.search(r"^Args:$", doc, flags=re.M):
+    m = re.search(r"^Args:$", doc, flags=re.M)
+    if m is not None:
         new = textwrap.indent("wopt: " + text.replace("\n", "\n    "), "    ")
-        start = doc.index("Args:") + 5
+        start = m.end()
         end = re.search(r"\n\n(?=\S)", doc[start:])
         i = len(doc) if end is None else start + end.start()
         return doc[:i].rstrip() + "\n" + new + "\n" + doc[i:]

@@ -38,7 +38,7 @@ P("centroids", unlist(t(sapply(1:3,function(i)unlist(centroids(l[[i]],data.frame
 bm <- extract(l, vect(cbind(c(10,50,70), c(10,30,60)), crs=crs(l)), ID=FALSE); bm[] <- lapply(bm, as.numeric); S("best_match", bestMatch(l, bm)); S("best_abs", bestMatch(l, bm, fun="abs")); S("dist_values", distValues(l, bm)); S("dist_w", distValues(l, bm, weights=c(1,2,3)))
 z <- rasterize(v, r, "ID_1"); S("fill_holes", fillHoles(ifel(z==2 & init(z,"cell")%%7==0, NA, z))); 
 S("hsv", colorize(l,"hsv")); S("hsl", colorize(l,"hsl")); S("hsv2rgb", colorize(colorize(l,"hsv"),"rgb"))
-ln <- vect(rbind(cbind(5.8,49.6),cbind(6.3,50),cbind(6.1,49.5)), "lines", crs=crs(r)); ea <- extractAlong(r, ln, cells=TRUE, xy=TRUE); P("along", dim(ea), colSums(ea,na.rm=TRUE), ea$cell[1:5]-1)
+ln <- vect(rbind(cbind(5.803,49.607),cbind(6.297,50.004),cbind(6.106,49.511)), "lines", crs=crs(r)); ea <- extractAlong(r, ln, cells=TRUE, xy=TRUE); P("along", dim(ea), colSums(ea,na.rm=TRUE), ea$cell[1:5]-1)
 ea <- extractAlong(r, ln, cells=TRUE, xy=TRUE, online=TRUE); P("along_on", dim(ea), colSums(ea,na.rm=TRUE))
 P("densify", nrow(geom(densify(v, 1000)))); P("densify_f", nrow(geom(densify(v, .01, flat=TRUE))))
 P("minCircle", expanse(hull(v,"circle"))); P("minRect", expanse(hull(v,"rectangle")))

@@ -303,7 +303,13 @@ def rasterize(
 
             count = ras("", [1.0], nan, "sum", False, SpatOptions())
             out = messages(_rast_arith_rast(out, count, "/"), "rasterize")
-        fill = y if update and y.hasValues else float(background)
+        fill = float(background)
+        if update and y.hasValues:
+            fill = y
+            if fun_str == "sum":  # add to the existing values
+                from .arith import _rast_arith_rast
+
+                out = messages(_rast_arith_rast(out, y, "+"), "rasterize")
         out = messages(ifel(not_na(n), out, fill,
                             filename=filename, overwrite=overwrite), "rasterize")
         if field_str and out.nlyr() == 1:
