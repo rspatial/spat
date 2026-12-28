@@ -18,24 +18,6 @@ def _opt() -> SpatOptions:
     return SpatOptions()
 
 
-def _read_all_values(x: SpatRaster) -> np.ndarray:
-    """Return (ncell, nlyr) float array, row-major order."""
-    nr, nc, nl = x.nrow(), x.ncol(), x.nlyr()
-    x.readStart()
-    try:
-        raw = x.readValues(0, nr, 0, nc)
-    finally:
-        x.readStop()
-    arr = np.array(raw, dtype=float)
-    # readValues returns values layer-by-layer (BSQ): lyr0[all cells], lyr1[all cells], …
-    # reshape to (nlyr, ncell) then transpose to (ncell, nlyr)
-    if nl > 1:
-        arr = arr.reshape(nl, nr * nc).T
-    else:
-        arr = arr.reshape(nr * nc, 1)
-    return arr
-
-
 def _regular_nr_nc(x: SpatRaster, size: int) -> tuple[int, int]:
     """Compute (nr_sub, nc_sub) for a regular subgrid of ~size cells."""
     nr_r, nc_r = x.nrow(), x.ncol()
@@ -46,17 +28,6 @@ def _regular_nr_nc(x: SpatRaster, size: int) -> tuple[int, int]:
     nr_sub = max(1, int(math.ceil(nr_r * f)))
     nc_sub = max(1, int(math.ceil(nc_r * f)))
     return nr_sub, nc_sub
-
-
-def _regular_cells_0based(x: SpatRaster, nr_sub: int, nc_sub: int) -> np.ndarray:
-    """0-based cell indices on a regular (nr_sub × nc_sub) subgrid of *x*."""
-    nr_r, nc_r = x.nrow(), x.ncol()
-    row_step = nr_r / nr_sub
-    col_step = nc_r / nc_sub
-    rows = np.array([int((i + 0.5) * row_step) for i in range(nr_sub)], dtype=int)
-    cols = np.array([int((j + 0.5) * col_step) for j in range(nc_sub)], dtype=int)
-    rr, cc = np.meshgrid(rows, cols, indexing="ij")
-    return (rr.ravel() * nc_r + cc.ravel()).astype(int)
 
 
 def _build_df(
@@ -89,9 +60,9 @@ def _build_df(
     return pd.DataFrame(d)
 
 
-def _rng() -> "np.random.Generator":
-    """A random number generator that depends on ``numpy.random.seed``"""
-    return np.random.default_rng(np.random.randint(0, 2 ** 31 - 1))
+def _seed() -> int:
+    """A seed for the C++ random number generator that depends on ``numpy.random.seed``"""
+    return int(np.random.randint(1, 2 ** 31 - 1))
 
 
 def _cell_values(x: SpatRaster, cells: np.ndarray) -> np.ndarray:
@@ -103,113 +74,47 @@ def _cell_values(x: SpatRaster, cells: np.ndarray) -> np.ndarray:
     return np.array(v, dtype=float).reshape(x.nlyr(), -1).T
 
 
-def _row_weights(x: SpatRaster) -> Optional[np.ndarray]:
-    """
-    The relative area of the cells in each row if the coordinates are
-    longitude/latitude; None otherwise.
-    """
-    lonlat = x.isLonLat() if x.get_crs("wkt") else x.couldBeLonLat()
-    if not lonlat:
-        return None
-    y = np.asarray(x.yFromRow(list(range(x.nrow()))), dtype=float)
-    return np.abs(np.cos(np.pi * y / 180))
+def _weights(w: Optional[SpatRaster]) -> SpatRaster:
+    return SpatRaster() if w is None else w
 
 
-def _choose(rng, cells: np.ndarray, size: int, replace: bool, w: Optional[np.ndarray]) -> np.ndarray:
-    """Sample from *cells*, with weights *w*"""
-    if w is not None:
-        ok = w > 0
-        cells, w = cells[ok], w[ok]
-        w = w / w.sum() if len(w) else w
-    if len(cells) == 0:
-        return cells
-    if not replace:
-        size = min(size, len(cells))
-    return rng.choice(cells, size=size, replace=replace, p=w)
+def _is_lonlat(x: SpatRaster) -> bool:
+    return x.isLonLat() if x.get_crs("wkt") else x.couldBeLonLat()
 
 
-def _random_cells(x: SpatRaster, size: int, replace: bool, na_rm: bool, exhaustive: bool,
-                  exp: float) -> np.ndarray:
-    rng = _rng()
-    nr, nc = x.nrow(), x.ncol()
-    n = nr * nc
-    w = _row_weights(x)
-    small = 2 ** 24
-
-    if na_rm and (exhaustive or n * x.nlyr() <= small):
-        # all cells that are not NA
-        ok = []
-        step = max(1, small // (nc * x.nlyr()))
-        x.readStart()
-        try:
-            messages(x, "spat_sample")
-            for row in range(0, nr, step):
-                k = min(step, nr - row)
-                v = np.array(x.readValues(row, k, 0, nc), dtype=float).reshape(x.nlyr(), -1)
-                ok.append(np.flatnonzero(~np.isnan(v).any(axis=0)) + row * nc)
-        finally:
-            x.readStop()
-        ok = np.concatenate(ok)
-        return _choose(rng, ok, size, replace, None if w is None else w[ok // nc])
-
-    if not replace and size >= n:
-        cells = np.arange(n)
-        return cells[~np.isnan(_cell_values(x, cells)).any(axis=1)] if na_rm else cells
-    if not na_rm and n <= small:
-        return _choose(rng, np.arange(n), size, replace, None if w is None else np.repeat(w, nc))
-
-    # large rasters: do not consider all cells
-    out = np.empty(0, dtype=np.int64)
-    m = int(size * (max(1, exp) if na_rm else 1.5)) + 1
-    for _ in range(10):
-        if w is None:
-            k = rng.integers(0, n, m)
-        else:
-            k = rng.choice(nr, m, p=w / w.sum()) * nc + rng.integers(0, nc, m)
-        if na_rm:
-            k = k[~np.isnan(_cell_values(x, k)).any(axis=1)]
-        out = np.concatenate([out, k])
-        if not replace:
-            out = out[np.sort(np.unique(out, return_index=True)[1])]
-        if len(out) >= size:
-            break
-    return out[:size]
+def _regular_cells(x: SpatRaster, size: int, exact: bool) -> np.ndarray:
+    if exact and size < x.nrow() * x.ncol():
+        # as many points as requested, and not more than one for each cell
+        xy = x.extent.sampleRegularExact(size, x.nrow(), x.ncol())
+        cells = x.cellFromXY(xy[0], xy[1], float("nan"))
+    else:
+        cells = x.sampleRowCol(*_regular_nr_nc(x, size))
+    return np.array(cells, dtype=float).astype(np.int64)
 
 
-def _group_sizes(rng, size: int, n: int, each: bool) -> np.ndarray:
-    if each:
-        return np.full(n, size)
-    out = np.full(n, size // n)
-    out[rng.choice(n, size - out.sum(), replace=False)] += 1
-    return out
+def _random_cells(x: SpatRaster, size: int, replace: bool, na_rm: bool,
+                  weights: Optional[SpatRaster] = None) -> np.ndarray:
+    lonlat = weights is None and _is_lonlat(x)
+    cells = x.sampleCells(size, replace, na_rm, lonlat, _weights(weights), [], _seed(), _opt())
+    messages(x, "spat_sample")
+    return np.array(cells, dtype=float).astype(np.int64)
 
 
 def _stratified_cells(x: SpatRaster, size: int, replace: bool, each: bool,
                       weights: Optional[SpatRaster]) -> tuple:
-    """The cells, and whether there are fewer than requested for any of the groups"""
-    rng = _rng()
-    if weights is None:
-        v = x.sampleStratifiedCells(float(size), bool(each), bool(replace),
-                                    int(rng.integers(1, 2 ** 31 - 1)), _opt())
-        messages(x, "spat_sample")
-        cells = np.array(v[0], dtype=float).astype(np.int64)
-        groups = len(np.unique(np.array(v[1], dtype=float)))
-        return cells, len(cells) < (size * groups if each else size)
-    if not isinstance(weights, SpatRaster):
-        raise TypeError("spat_sample: weights must be a SpatRaster")
-    g = x.geometry(1, False, False, False, False)
-    if not g.compareGeom(weights, False, False, 0.1, False, True, True, False):
-        raise ValueError(f"spat_sample: x and weights do not match: {g.getError()}")
-    v, w = _read_all_values(x)[:, 0], _read_all_values(weights)[:, 0]
-    ok = np.flatnonzero(~np.isnan(v) & (w > 0))
-    u = np.unique(v[ok])
-    out, few = [], False
-    if len(u):
-        for i, n in zip(u, _group_sizes(rng, size, len(u), each)):
-            k = ok[v[ok] == i]
-            out.append(_choose(rng, k, n, replace, w[k]))
-            few = few or len(out[-1]) < n
-    return (np.concatenate(out) if out else np.empty(0, dtype=np.int64)), few
+    """The cells, and the groups for which there are fewer than requested"""
+    if weights is not None:
+        if not isinstance(weights, SpatRaster):
+            raise TypeError("spat_sample: weights must be a SpatRaster")
+        g = x.geometry(1, False, False, False, False)
+        if not g.compareGeom(weights, False, False, 0.1, False, True, True, False):
+            raise ValueError(f"spat_sample: x and weights do not match: {g.getError()}")
+    if x.nlyr() > 1:
+        x = messages(x.subset([0], _opt()), "spat_sample")
+    cells, _, few = x.sampleStratified(size, each, replace, _is_lonlat(x), _weights(weights),
+                                       [], _seed(), _opt()) or ([], [], [])
+    messages(x, "spat_sample")
+    return np.array(cells, dtype=float).astype(np.int64), few
 
 
 def spat_sample(
@@ -266,19 +171,20 @@ def spat_sample(
     lonlat : bool, optional
         For a SpatExtent: are the coordinates longitude/latitude?
     exact : bool
-        For regular sampling: trim to exactly *size* cells when the subgrid
-        overshoots.
+        For ``method="regular"``: get exactly *size* samples, perhaps at the
+        expense of some regularity (the number of samples may differ by one
+        between rows). Otherwise you get about *size* samples. Ignored for a
+        SpatExtent if *lonlat* is True.
     warn : bool
         Warn when fewer samples than requested are available.
     weights : SpatRaster, optional
         Probability weights for ``method="stratified"``. Cells with a missing
         value, or a value that is not larger than zero, are not used.
     exp : float
-        If *na_rm* is True: a larger sample (*size* times *exp*) is taken from
-        large rasters, from which the cells that are NA are removed.
+        Ignored. It is no longer needed to get a sample of the requested size.
     exhaustive : bool
-        If *na_rm* is True: first find all cells that are not NA. This is slower
-        for large rasters, but it is useful if most cells are NA.
+        Ignored. If *na_rm* is True, all cells that are not NA are considered if
+        that is needed to get a sample of the requested size.
     each : bool
         For ``method="stratified"``: if False, *size* is the total sample size;
         it is divided by the number of groups.
@@ -301,37 +207,32 @@ def spat_sample(
 
     if as_raster:
         if method == "random":
-            seed = int(np.random.randint(1, 2 ** 31 - 1))
-            return messages(x.sampleRandomRaster(float(size), replace, seed), "spat_sample")
+            return messages(x.sampleRandomRaster(float(size), replace, _seed()), "spat_sample")
         if method == "regular":
             return messages(x.sampleRegularRaster(float(size), False), "spat_sample")
         raise ValueError("spat_sample: use method='random' or 'regular' if as_raster=True")
 
-    few = False
+    few = []
     if method == "random":
-        cell_idx = _random_cells(x, size, replace, na_rm, exhaustive, exp)
-        few = len(cell_idx) < size
+        cell_idx = _random_cells(x, size, replace, na_rm)
     elif method == "regular":
-        nr_sub, nc_sub = _regular_nr_nc(x, size)
-        cell_idx = _regular_cells_0based(x, nr_sub, nc_sub)
-        if exact and len(cell_idx) > size:
-            cell_idx = cell_idx[:size]
+        cell_idx = _regular_cells(x, size, exact)
     elif method == "stratified":
         cell_idx, few = _stratified_cells(x, size, replace, each, weights)
     else:
-        w = _read_all_values(x)[:, 0]
-        ok = np.flatnonzero(w > 0)
-        cell_idx = _choose(_rng(), ok, size, replace, w[ok])
-        few = len(cell_idx) < size
+        if not x.hasValues:
+            raise ValueError("spat_sample: x has no values")
+        cell_idx = _random_cells(x, size, replace, False, x)
+    if warn and (few or (method in ("random", "weights") and len(cell_idx) < size)):
+        import warnings
+        warnings.warn("spat_sample: fewer cells are available than requested"
+                      + (f" for group(s): {', '.join(f'{i:g}' for i in few)}" if few else ""),
+                      stacklevel=2)
 
     val_arr = _cell_values(x, cell_idx) if values or (na_rm and method != "random") else None
     if na_rm and method != "random":
         ok = ~np.isnan(val_arr).any(axis=1)
         cell_idx, val_arr = cell_idx[ok], val_arr[ok]
-    if few and warn:
-        import warnings
-        warnings.warn("spat_sample: fewer cells are available than requested"
-                      + (" for one or more groups" if method == "stratified" else ""), stacklevel=2)
 
     if as_points:
         out = _cells_to_points(x, cell_idx)
@@ -368,7 +269,9 @@ def _sample_extent(
     if lonlat is None:
         raise ValueError("lonlat must be specified when sampling from a SpatExtent")
     if method == "random":
-        s = x.sampleRandom(size, lonlat, 0)
+        s = x.sampleRandom(size, lonlat, _seed())
+    elif exact and not lonlat:
+        s = x.sampleRegularExact(size, math.inf, math.inf)
     else:
         s = x.sampleRegular(size, lonlat)
     arr = np.array(s, dtype=float).reshape(2, -1).T
@@ -390,6 +293,8 @@ def grid_sample(
 ) -> np.ndarray:
     """
     Thin point locations to at most *n* per raster cell.
+
+    Use ``numpy.random.seed`` to get a sample that can be reproduced.
 
     Parameters
     ----------
@@ -414,32 +319,10 @@ def grid_sample(
         if crds.ndim == 1:
             crds = crds.reshape(1, -1)
 
-    cell = r.cellFromXY(crds[:, 0].tolist(), crds[:, 1].tolist(), float("nan"))
-    cell = np.array(cell, dtype=float)
-    valid = ~np.isnan(cell)
-    cell = cell.astype(int)
-
-    if chess.lower() in ("white", "black"):
-        nc = r.ncol()
-        row_idx = cell // nc
-        col_idx = cell % nc
-        parity = (row_idx + col_idx) % 2
-        keep_parity = 0 if chess.lower() == "white" else 1
-        valid &= (parity == keep_parity)
-
-    selected = []
-    from collections import defaultdict
-    cell_pts: dict = defaultdict(list)
-    for i, (c, v) in enumerate(zip(cell, valid)):
-        if v:
-            cell_pts[c].append(i)
-
-    rng = np.random.default_rng()
-    for c, idxs in cell_pts.items():
-        if len(idxs) <= n:
-            selected.extend(idxs)
-        else:
-            chosen = rng.choice(idxs, n, replace=False)
-            selected.extend(chosen.tolist())
-
-    return np.array(sorted(selected), dtype=int)
+    n = int(round(n))
+    if n < 1:
+        raise ValueError("grid_sample: n must be a positive integer")
+    selected = r.samplePointsByCell(crds[:, 0].tolist(), crds[:, 1].tolist(), n,
+                                    chess.strip().lower(), _seed())
+    messages(r, "grid_sample")
+    return np.sort(np.array(selected, dtype=float)).astype(int)

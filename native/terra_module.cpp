@@ -372,6 +372,7 @@ PYBIND11_MODULE(_terra, m) {
         .def("union",          &SpatExtent::unite)
         .def("sampleRandom",   &SpatExtent::sampleRandom)
         .def("sampleRegular",  &SpatExtent::sampleRegular)
+        .def("sampleRegularExact", &SpatExtent::sampleRegularExact)
         .def("sample",         &SpatExtent::test_sample)
     ;
 
@@ -1134,7 +1135,9 @@ PYBIND11_MODULE(_terra, m) {
         .def("reverse",      &SpatRaster::reverse)
         .def("rotate",       &SpatRaster::rotate)
 
-        .def("sampleStratifiedCells", &SpatRaster::sampleStratifiedCells)
+        .def("sampleCells",           &SpatRaster::sampleCells)
+        .def("sampleStratified",      &SpatRaster::sampleStratified)
+        .def("samplePointsByCell",    &SpatRaster::samplePointsByCell)
         .def("sampleRegularRaster",   &SpatRaster::sampleRegularRaster)
         .def("sampleRowColRaster",    &SpatRaster::sampleRowColRaster)
         .def("sampleRegularValues",   &SpatRaster::sampleRegularValues)
