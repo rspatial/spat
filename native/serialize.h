@@ -25,7 +25,7 @@
 
 namespace serialize {
 
-static const uint32_t FORMAT = 1;
+static const uint32_t FORMAT = 2;
 
 // numbers have the same size on all platforms ("long" and "size_t" do not)
 template <class T> struct stored {
@@ -262,14 +262,12 @@ template <class A> void io(A &a, SpatRasterSource &x) {
 	io(a, x.is_multidim);
 	if (x.is_multidim) {
 		all(a, x.m_arrayname, x.m_ndims, x.m_dims, x.m_names, x.m_size, x.m_order, x.m_subset,
-			x.m_hasNA);
-		if (!x.m_hasNA) x.m_missing_value = NAN;
-		io(a, x.m_missing_value);
+			x.m_navalues);
 	}
 	// metadata
 	all(a, x.bmdata, x.smdata, x.names, x.source_name, x.source_name_long, x.time, x.timestep,
-		x.timezone, x.hasTime, x.depth, x.depthname, x.depthunit, x.hasDepth, x.unit, x.hasUnit,
-		x.blockrows, x.blockcols, x.hasRange, x.range_min, x.range_max, x.hasCategories, x.cats,
+		x.timezone, x.calendar, x.hasTime, x.depth, x.depthname, x.depthunit, x.hasDepth, x.unit,
+		x.hasUnit, x.blockrows, x.blockcols, x.hasRange, x.range_min, x.range_max, x.hasCategories, x.cats,
 		x.valueType, x.hasColors, x.cols, x.legend, x.lyrTags);
 	// file
 	all(a, x.memory, x.hasValues);

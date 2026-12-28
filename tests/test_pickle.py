@@ -108,6 +108,34 @@ def test_netcdf(md):
     same(r, roundtrip(r))
 
 
+def test_netcdf_missing_values(tmp_path):
+    """Both "_FillValue" and "missing_value" are used"""
+    nc = pytest.importorskip("netCDF4")
+    f = str(tmp_path / "na.nc")
+    with nc.Dataset(f, "w") as d:
+        for k, n in (("time", 2), ("y", 2), ("x", 3)):
+            d.createDimension(k, n)
+            d.createVariable(k, "f8", (k,))[:] = np.arange(n)
+        v = d.createVariable("v", "f8", ("time", "y", "x"), fill_value=-9999.0)
+        v.missing_value = -99.0
+        v.set_auto_mask(False)
+        v[:] = np.array([1, -9999, -99, 4, 5, 6] * 2, dtype=float).reshape(2, 2, 3)
+    with pytest.warns(UserWarning, match="crs"):
+        r = spat.rast(f, md=True)
+    assert np.isnan(r.values()).sum() == 4
+    np.testing.assert_array_equal(roundtrip(r).values(), r.values())
+
+
+def test_calendar():
+    r = spat.rast(nrows=2, ncols=2, nlyrs=2, vals=np.arange(8.0))
+    days = ["2000-02-29", "2000-02-30"]
+    assert r._ptr.setTimeText(days, "days", "360_day")
+    p = roundtrip(r)
+    assert p._ptr.calendar == "360_day"
+    assert p.get_time("text") == days
+    assert p.identical(r)
+
+
 def test_relative_name(tmp_path, monkeypatch):
     spat.rast(nrows=2, ncols=2, vals=[1, 2, 3, 4]).write(str(tmp_path / "a.tif"))
     monkeypatch.chdir(tmp_path)

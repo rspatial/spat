@@ -289,11 +289,13 @@ def test_extract_search_radius():
     assert e["elevation"].isna().tolist() == [True, False, True, True]
     assert e["elevation"][1] == 432 and e["cell"][1] == 3261 and e["distance"][1] == 0
     e = r.extract(p, search_radius=30000, xy=True)
-    assert e["elevation"].notna().tolist() == [True, True, False, False]
-    assert e["distance"][0] > 0
+    assert e["elevation"].notna().tolist() == [True, True, True, False]
+    # the nearest cells, computed from the distance to all cells with a value
+    assert e["cell"].tolist()[:3] == [875, 3261, 712]
+    np.testing.assert_allclose(e["distance"][:3], [13514.99, 0, 27734.24], atol=0.01)
     # the values are those of the cells returned
-    v = r.extract_xy(e[["x", "y"]].to_numpy()[:2])
-    assert v["elevation"].tolist() == e["elevation"].tolist()[:2]
+    v = r.extract_xy(e[["x", "y"]].to_numpy()[:3])
+    assert v["elevation"].tolist() == e["elevation"].tolist()[:3]
     with pytest.raises(ValueError, match="single layer"):
         spat.rast([r, r]).extract(p, search_radius=5000)
 
