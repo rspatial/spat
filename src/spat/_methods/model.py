@@ -1,13 +1,15 @@
 """Models: predict, interpolate, regress, k_means, princomp, prcomp"""
 from __future__ import annotations
 
+import re
 from concurrent.futures import Executor, ProcessPoolExecutor
 from typing import Any, Callable, List, Optional, Sequence, Union
 
 import numpy as np
 import pandas as pd
 
-from ._util import least_squares, sample_values, template, write_blocks
+from .._core._helpers import spatoptions
+from ._util import least_squares, raster, sample_values, template, write_blocks
 
 
 # ── predict and interpolate ─────────────────────────────────────────────────
@@ -330,16 +332,14 @@ def _design(x: Any, formula: Optional[str]):
     return np.asarray(mm), nms
 
 
-def _lstsq(mm: np.ndarray, y: np.ndarray, na_rm: bool) -> np.ndarray:
-    """Coefficients for each row of *y* (cells x observations)."""
-    out = np.full((y.shape[0], mm.shape[1]), np.nan)
-    ok = ~np.isnan(y)
-    full = ok.all(axis=1)
-    if full.any():
-        out[full] = np.linalg.lstsq(mm, y[full].T, rcond=None)[0].T
-    if na_rm:
-        for i in np.flatnonzero(~full & (ok.sum(axis=1) >= mm.shape[1])):
-            out[i] = least_squares(mm[ok[i]], y[i, ok[i]])
+def _powers(names: Sequence[str]) -> Optional[List[int]]:
+    """The powers of x, if the only terms are x, I(x ** 2), etc."""
+    out = []
+    for i in names:
+        m = re.fullmatch(r"I\(x \*\* ([1-9])\)", i)
+        if m is None and i not in ("(Intercept)", "x"):
+            return None
+        out.append(int(m.group(1)) if m else int(i == "x"))
     return out
 
 
@@ -383,6 +383,10 @@ def regress(
             raise ValueError("[regress] the two rasters must have the same number of layers")
         self.compare_geom(x)
         _, nms = _design(pd.DataFrame({"x": np.arange(1.0, self.nlyr + 1)}), formula)
+        powers = _powers(nms)
+        if powers is not None:
+            opt = spatoptions(filename, overwrite)
+            return raster(self._ptr.regress_raster(x._ptr, powers, bool(na_rm), nms, opt), "regress")
 
         def fun(row, nr):
             y, z = self.read_values(row, nr), x.read_values(row, nr)
@@ -401,9 +405,9 @@ def regress(
         if x.isna().any(axis=None):
             raise ValueError("[regress] x cannot have missing values")
         mm, nms = _design(x, formula)
-
-        def fun(row, nr):
-            return _lstsq(mm, self.read_values(row, nr), na_rm)
+        opt = spatoptions(filename, overwrite)
+        return raster(self._ptr.regress(mm.ravel(order="F"), bool(na_rm), mm.shape[1], nms, opt),
+                      "regress")
 
     out = template(self, len(nms), nms)
     return write_blocks(out, fun, filename, overwrite, n=max(1, self.nlyr) * 4, sources=self.sources)

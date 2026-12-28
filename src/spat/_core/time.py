@@ -2,10 +2,14 @@
 time.py — time metadata for SpatRaster layers.
 """
 from __future__ import annotations
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone, tzinfo
+from math import floor, isnan
 from typing import List, Optional, Union
 
 from .._terra import SpatRaster
+from ._helpers import messages
+
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
 # ---------------------------------------------------------------------------
@@ -42,10 +46,43 @@ def time_info(x: SpatRaster) -> dict:
 # get time
 # ---------------------------------------------------------------------------
 
+def _zone(name: str) -> tzinfo:
+    """A time zone; UTC if the name is not known"""
+    if name in ("", "UTC", "GMT"):
+        return timezone.utc
+    from zoneinfo import ZoneInfo
+    try:
+        return ZoneInfo(name)
+    except (KeyError, ValueError, OSError):
+        return timezone.utc
+
+
+def _utc(seconds: float, zone: tzinfo = timezone.utc) -> datetime:
+    # not fromtimestamp: that fails for dates before 1970 on Windows
+    return (_EPOCH + timedelta(seconds=float(seconds))).astimezone(zone)
+
+
+def time_offset(x: SpatRaster) -> List[float]:
+    """
+    The seconds between local time and UTC, for each layer; or an empty list
+    for UTC. The time zone data are not available in C++.
+    """
+    zone = _zone(str(x.timezone))
+    if zone is timezone.utc or x.timestep != "seconds":
+        return []
+    out = []
+    for v in x.time_raw:
+        try:
+            out.append(_utc(v, zone).utcoffset().total_seconds())
+        except (OverflowError, ValueError):
+            out.append(0.0)
+    return out
+
+
 def get_time(
     x: SpatRaster,
     format: str = "",
-) -> Union[List[datetime], List[date], List[float], List[int]]:
+) -> Union[List[datetime], List[date], List[float], List[int], List[str]]:
     """
     Return the time values associated with each layer.
 
@@ -66,6 +103,8 @@ def get_time(
         - ``"years"`` — return year integers.
         - ``"yearmonths"`` — return year + (month-1)/12 floats.
         - ``"raw"`` — return raw numeric seconds-since-epoch.
+        - ``"text"`` — return strings, with the dates of the calendar that is
+          used by the data (such as "360_day").
 
     Returns
     -------
@@ -74,42 +113,39 @@ def get_time(
     if not x.hasTime:
         return [None] * x.nlyr()
 
-    raw = list(x.time_raw)
-    tstep = str(x.timestep) if hasattr(x, "timestep") else "seconds"
-    tz_str = str(x.timezone) if hasattr(x, "timezone") else "UTC"
-    if not tz_str:
-        tz_str = "UTC"
-
-    if format == "" or format is None:
-        format = tstep
+    step = str(x.timestep) or "raw"
+    format = format or step
+    if format not in ("seconds", "days", "months", "years", "yearmonths", "raw", "text"):
+        raise ValueError(f"[get_time] not a valid time format: {format!r}")
     if format == "raw":
-        return list(raw)
+        return list(x.time_raw)
+    if format == "seconds" and step == "days":  # the start of the day
+        return [None if d is None else datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
+                for d in get_time(x, "days")]
+    # use a copy, because an error message would stay with the object
+    x = x.geometry(x.nlyr(), False, True, False, False)
+    offset = time_offset(x)
+    if format == "text":
+        txt = x.timeText(step, offset)
+        messages(x, "get_time")
+        return [i or None for i in txt]
+    v = x.timeValues(format, offset)
+    messages(x, "get_time")
 
-    # Convert raw seconds → datetime objects
-    def _to_dt(v):
-        try:
-            # not fromtimestamp: that fails for dates before 1970 on Windows
-            return datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=float(v))
-        except (OSError, OverflowError, ValueError):
+    def convert(i):
+        if isnan(i):
             return None
+        try:
+            if format == "seconds":
+                return _utc(i, zone)
+            if format == "days":
+                return date(1970, 1, 1) + timedelta(days=i)
+        except OverflowError:  # not between the years 1 and 9999
+            return None
+        return i if format == "yearmonths" else int(i)
 
-    dts = [_to_dt(v) for v in raw]
-
-    if format == "seconds":
-        return dts
-    elif format == "days":
-        return [d.date() if d is not None else None for d in dts]
-    elif format == "months":
-        return [d.month if d is not None else None for d in dts]
-    elif format == "years":
-        return [d.year if d is not None else None for d in dts]
-    elif format == "yearmonths":
-        return [
-            d.year + (d.month - 1) / 12.0 if d is not None else None
-            for d in dts
-        ]
-    else:
-        return dts
+    zone = _zone(str(x.timezone))
+    return [convert(i) for i in v]
 
 
 # ---------------------------------------------------------------------------
@@ -136,7 +172,8 @@ def set_time(
         Time step: ``"seconds"``, ``"days"``, ``"months"``, ``"years"``,
         ``"yearmonths"``, or ``""`` (auto).
     tz : str
-        Timezone string (e.g. ``"UTC"``).
+        Timezone string (e.g. ``"UTC"``). Datetimes that do not have a time zone
+        are local times in this zone.
 
     Returns
     -------
@@ -166,52 +203,44 @@ def set_time(
     if any(missing):
         raise ValueError("time values cannot be missing (unless they are all missing)")
 
-    def middle(year, month):
-        """the middle of a month, as in R"""
-        return datetime(int(year), int(month), 15, 12, tzinfo=timezone.utc)
-
+    offset: List[float] = []
     if all(isinstance(v, (int, float, np.number)) and not isinstance(v, np.timedelta64)
            for v in value):
         v = [float(i) for i in value]
-        step = tstep or "raw"
-        if step == "years":
-            dts = [middle(i, 6) for i in v]
-        elif step in ("months", "yearmonths"):
-            ym = [divmod(int(i), 100) for i in v] if step == "yearmonths" else \
-                [(1970, int(i)) for i in v]
-            if any(not 1 <= m <= 12 for _, m in ym):
-                raise ValueError("months should be between 1 and 12")
-            dts = [middle(y, m) for y, m in ym]
-        else:
-            dts = None
-            seconds = [i * 86400 for i in v] if step == "days" else v
+        kind = tstep if tstep in ("seconds", "days") else "number"
+        if tstep in ("months", "years", "yearmonths"):
+            v = [float(floor(i)) for i in v]
+        if tstep in ("months", "yearmonths") and any(not 1 <= i % 100 <= 12 for i in v):
+            raise ValueError("months should be between 1 and 12")
     else:
         only_date = True
-        dts = []
-        for v in value:
-            if isinstance(v, np.datetime64):
-                unit = np.datetime_data(v.dtype)[0]
+        zone = _zone(tz)
+        v = []
+        for i in value:
+            if isinstance(i, np.datetime64):
+                unit = np.datetime_data(i.dtype)[0]
                 only_date = only_date and unit in ("D", "W", "M", "Y")
-                v = pd.Timestamp(v).to_pydatetime()
-            elif isinstance(v, datetime):  # and pandas.Timestamp
+                i = pd.Timestamp(i).to_pydatetime()
+            elif isinstance(i, datetime):  # and pandas.Timestamp
                 only_date = False
-            elif isinstance(v, date):
-                v = datetime(v.year, v.month, v.day)
+            elif isinstance(i, date):
+                i = datetime(i.year, i.month, i.day)
             else:
-                raise TypeError(f"cannot use a {type(v).__name__} as time")
-            dts.append(v if v.tzinfo is not None else v.replace(tzinfo=timezone.utc))
+                raise TypeError(f"cannot use a {type(i).__name__} as time")
+            v.append(i)
         step = tstep or ("days" if only_date else "seconds")
-        if step == "years":
-            dts = [middle(v.year, 6) for v in dts]
-        elif step == "months":
-            dts = [middle(1970, v.month) for v in dts]
-        elif step == "yearmonths":
-            dts = [middle(v.year, v.month) for v in dts]
-        elif step == "days":
-            dts = [datetime(v.year, v.month, v.day, tzinfo=timezone.utc) for v in dts]
-    if dts is not None:
-        epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
-        seconds = [(v - epoch).total_seconds() for v in dts]
-    if not xc.setTime([int(round(i)) for i in seconds], step, tz):
-        raise RuntimeError("could not set time metadata")
-    return xc
+        if only_date or step == "days":
+            kind = "days"
+            v = [float((i.date() - _EPOCH.date()).days) for i in v]
+            if step == "seconds":  # the start of the day
+                kind, v = "seconds", [i * 86400 for i in v]
+        else:
+            kind = "seconds"
+            v = [i if i.tzinfo is not None else i.replace(tzinfo=zone) for i in v]
+            offset = [i.utcoffset().total_seconds() for i in v]
+            v = [(i - _EPOCH).total_seconds() for i in v]
+        tstep = step
+    if kind == "seconds" or tstep in ("", "raw"):
+        v = [float(round(i)) for i in v]
+    xc.setTimeValues(v, kind, tstep, tz, "", offset)
+    return messages(xc, "set_time")

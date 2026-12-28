@@ -94,50 +94,6 @@ def _freq_cpp_to_dataframe(
     return pd.DataFrame(rows, columns=["value", "count"])
 
 
-def _count_zones(x: SpatRaster, z: SpatRaster, digits: Optional[int], value: Any,
-                 bylayer: bool) -> dict:
-    """{(layer, zone, value): count}, block by block"""
-    out: dict = {}
-    nr, nc, nl = x.nrow(), x.ncol(), x.nlyr()
-    step = max(1, 2 ** 23 // (nc * nl))
-    x.readStart()
-    z.readStart()
-    try:
-        messages(x, "freq")
-        messages(z, "freq")
-        for row in range(0, nr, step):
-            n = min(step, nr - row)
-            zv = np.array(z.readValues(row, n, 0, nc), dtype=float)[:n * nc]
-            v = np.array(x.readValues(row, n, 0, nc), dtype=float).reshape(nl, -1)
-            messages(x, "freq")
-            messages(z, "freq")
-            use = ~np.isnan(zv)
-            zu, zi = np.unique(zv[use], return_inverse=True)
-            for lyr in range(nl):
-                a = v[lyr, use]
-                if digits is not None:  # as in C++, 0.5 is rounded to 1
-                    f = 10.0 ** digits
-                    a = np.copysign(np.floor(np.abs(a) * f + 0.5) / f, a) + 0.0
-                key = lyr if bylayer else 0
-                if value is None:
-                    ok = ~np.isnan(a)
-                    u, ui = np.unique(a[ok], return_inverse=True)
-                    k, cnt = np.unique(zi[ok] * max(1, len(u)) + ui, return_counts=True)
-                    for i, c in zip(k, cnt):
-                        i = (key, float(zu[i // len(u)]), float(u[i % len(u)]))
-                        out[i] = out.get(i, 0) + int(c)
-                else:
-                    same = np.isnan(a) if np.isnan(value) else a == value
-                    cnt = np.bincount(zi[same], minlength=len(zu))
-                    for i, c in zip(zu, cnt):
-                        k = (key, float(i), value)
-                        out[k] = out.get(k, 0) + int(c)
-    finally:
-        x.readStop()
-        z.readStop()
-    return out
-
-
 def _freq_zones(x, zones, digits, value, bylayer, usenames, wide, touches) -> "pd.DataFrame":
     import pandas as pd
     from .names import _cpp_layer_names
@@ -163,31 +119,22 @@ def _freq_zones(x, zones, digits, value, bylayer, usenames, wide, touches) -> "p
         g = x.geometry(1, False, False, False, False)
         if not g.compareGeom(zones, False, False, 0.1, False, True, True, False):
             raise ValueError(f"freq: x and zones do not match: {g.getError()}")
-        counts = _count_zones(x, zones, digits, value, bylayer)
+        fun = x.freq_zones
+        args = [opt]
     elif isinstance(zones, SpatVector):
-        from .generics import crop
-        from .rasterize import rasterize
-        counts = {}
-        e = x.extent.vector
-        for i in range(zones.nrow()):
-            p = zones.subset_rows([i])
-            b = p.extent().vector
-            if not (b[0] < e[1] and b[1] > e[0] and b[2] < e[3] and b[3] > e[2]):
-                continue
-            r = crop(x, p, snap="out")
-            z = rasterize(p, r.geometry(1, False, False, False, False), float(i), touches=touches)
-            for k, c in _count_zones(r, z, digits, value, bylayer).items():
-                counts[k] = c
+        fun = x.freq_geom
+        args = [bool(touches), SpatOptions()]
     else:
         raise TypeError("freq: zones must be a SpatRaster or a SpatVector")
 
     nan = value is not None and np.isnan(value)
-    keys = sorted(counts, key=(lambda k: k[:2]) if nan else None)
+    lyr, zone, val, count = fun(
+        zones, bool(bylayer), digits is not None, int(digits or 0), value is not None,
+        float("nan") if value is None else value, *args)
+    messages(x, "freq")
     df = pd.DataFrame({
-        "layer": pd.Series([k[0] for k in keys], dtype=int),
-        "value": pd.Series([k[2] for k in keys], dtype=float),
-        "count": pd.Series([counts[k] for k in keys], dtype=int),
-        "zone": pd.Series([k[1] for k in keys], dtype=float),
+        "layer": np.array(lyr, dtype=int), "value": np.array(val, dtype=float),
+        "count": np.array(count, dtype=int), "zone": np.array(zone, dtype=float),
     })
     if isinstance(zones, SpatVector):
         df["zone"] = df["zone"].astype(int)

@@ -6,43 +6,25 @@ from typing import Any, Callable, List, Union
 import numpy as np
 import pandas as pd
 
-from ._util import least_squares, raster, spatoptions, template, write_blocks
+from ._util import raster, spatoptions, template, write_blocks
 
 
 # ── focal_pairs and focal_reg ───────────────────────────────────────────────
 
 def _window(w: Any, caller: str):
-    """Window size, the cells to use, and their weights (or None)."""
+    """The weights of all cells, the cells to use, and their weights (or None)."""
     w = np.asarray(w, dtype=float)
     if w.ndim < 2:
         size = [int(i) for i in np.resize(w, 2)]
         if min(size) < 1:
             raise ValueError(f"[{caller}] w must be positive")
-        use, weights = np.ones(size[0] * size[1], dtype=bool), None
-    else:
-        size, m = list(w.shape), w.ravel()
-        use = ~(np.isnan(m) | (m == 0))
-        weights = m[use] if (m[use] != 1).any() else None
-    if use.sum() < 2:
+        w = np.ones(size)
+    m = np.where(w == 0, np.nan, w)
+    use = ~np.isnan(m.ravel())
+    weights = m.ravel()[use]
+    if len(weights) < 2:
         raise ValueError(f"[{caller}] the window must have at least two cells")
-    return size, use, weights
-
-
-def _pearson(x, y, weights=None, na_rm=False):
-    """Correlation between the rows of two matrices"""
-    w = np.ones_like(x) if weights is None else np.broadcast_to(weights, x.shape).copy()
-    bad = np.isnan(x) | np.isnan(y)
-    if na_rm:
-        w = np.where(bad, 0.0, w)
-        x, y = np.where(bad, 0.0, x), np.where(bad, 0.0, y)
-    with np.errstate(all="ignore"):
-        s = w.sum(axis=1, keepdims=True)
-        dx = x - (w * x).sum(axis=1, keepdims=True) / s
-        dy = y - (w * y).sum(axis=1, keepdims=True) / s
-        r = (w * dx * dy).sum(axis=1) / np.sqrt(
-            (w * dx ** 2).sum(axis=1) * (w * dy ** 2).sum(axis=1))
-    r[~np.isfinite(r)] = np.nan
-    return r
+    return m, use, weights if (weights != 1).any() else None
 
 
 def focal_pairs(
@@ -86,49 +68,32 @@ def focal_pairs(
     """
     if self.nlyr < 2:
         raise ValueError("[focal_pairs] the raster must have at least two layers")
-    size, use, weights = _window(w, "focal_pairs")
+    w, use, weights = _window(w, "focal_pairs")
+    if str(fun).lower() == "pearson":
+        return raster(self._ptr.focalPairs(
+            w.ravel(), *w.shape, "pearson", bool(na_rm), float(fillvalue),
+            spatoptions(filename, overwrite)), "focal_pairs")
+    if not callable(fun):
+        raise ValueError("[focal_pairs] fun must be 'pearson' or a function")
+    size = list(w.shape)
     if weights is not None:
         kwargs = {**kwargs, "weights": weights}
     lyrs = list(self)
-    if callable(fun):
-        k = int(use.sum())
-        nout = np.size(fun(np.arange(1.0, k + 1), np.arange(k, 0.0, -1), **kwargs))
-    elif str(fun).lower() == "pearson":
-        nout = 1
-    else:
-        raise ValueError("[focal_pairs] fun must be 'pearson' or a function")
+    k = int(use.sum())
+    nout = np.size(fun(np.arange(1.0, k + 1), np.arange(k, 0.0, -1), **kwargs))
 
     def values(row, nr):
         out = []
         b = lyrs[0].focal_values(size, row, nr, fillvalue)[:, use]
         for lyr in lyrs[1:]:
             a, b = b, lyr.focal_values(size, row, nr, fillvalue)[:, use]
-            if callable(fun):
-                v = np.array([np.ravel(fun(i, j, **kwargs)) for i, j in zip(a, b)], dtype=float)
-            else:
-                v = _pearson(a, b, weights, na_rm)
+            v = np.array([np.ravel(fun(i, j, **kwargs)) for i, j in zip(a, b)], dtype=float)
             out.append(v.reshape(len(a), -1))
         return np.hstack(out)
 
     out = template(self, (self.nlyr - 1) * nout)
     return write_blocks(out, values, filename, overwrite, n=int(use.sum()) + 2,
                         sources=self.sources)
-
-
-def _ols(intercept: bool, na_rm: bool) -> Callable:
-    def fun(x, y, weights=None):
-        k = x.shape[1] + int(intercept)
-        ok = ~(np.isnan(x).any(axis=1) | np.isnan(y))
-        if (not na_rm and not ok.all()) or ok.sum() < k:
-            return np.full(k, np.nan)
-        x, y = x[ok], y[ok]
-        if intercept:
-            x = np.column_stack([np.ones(len(x)), x])
-        if weights is None:
-            return least_squares(x, y, 0.0)
-        s = np.sqrt(weights[ok])
-        return least_squares(x * s[:, None], y * s, np.nan)
-    return fun
 
 
 def focal_reg(
@@ -174,30 +139,27 @@ def focal_reg(
     """
     if self.nlyr < 2:
         raise ValueError("[focal_reg] the raster must have at least two layers")
-    size, use, weights = _window(w, "focal_reg")
-    k, nms = int(use.sum()), None
-    if callable(fun):
-        f = fun
-        if weights is not None:
-            kwargs = {**kwargs, "weights": weights}
-        rng = np.random.default_rng(0)
-        nout = np.size(f(rng.random((k, self.nlyr - 1)), rng.random(k), **kwargs))
-    elif str(fun).lower() == "ols":
-        f = _ols(intercept, na_rm)
-        if weights is not None:
-            kwargs = {**kwargs, "weights": weights}
+    w, use, weights = _window(w, "focal_reg")
+    if str(fun).lower() == "ols":
         nms = (["intercept"] if intercept else []) + self.names[1:]
-        nout = len(nms)
-    else:
+        return raster(self._ptr.focalReg(
+            w.ravel(), *w.shape, bool(intercept), bool(na_rm), float(fillvalue), nms,
+            spatoptions(filename, overwrite)), "focal_reg")
+    if not callable(fun):
         raise ValueError("[focal_reg] fun must be 'ols' or a function")
+    size, k = list(w.shape), int(use.sum())
+    if weights is not None:
+        kwargs = {**kwargs, "weights": weights}
+    rng = np.random.default_rng(0)
+    nout = np.size(fun(rng.random((k, self.nlyr - 1)), rng.random(k), **kwargs))
     lyrs = list(self)
 
     def values(row, nr):
         v = [i.focal_values(size, row, nr, fillvalue)[:, use] for i in lyrs]
         x = np.stack(v[1:], axis=2)
-        return np.array([np.ravel(f(x[i], v[0][i], **kwargs)) for i in range(len(v[0]))])
+        return np.array([np.ravel(fun(x[i], v[0][i], **kwargs)) for i in range(len(v[0]))])
 
-    return write_blocks(template(self, nout, nms), values, filename, overwrite, n=k + 2,
+    return write_blocks(template(self, nout), values, filename, overwrite, n=k + 2,
                         sources=self.sources)
 
 
@@ -346,7 +308,7 @@ def rasterize_win(
     pars : float, or sequence of two or three floats
         The size of the window. For a "circle" or "buffer" the radius; for an
         "ellipse" the two radii, and its rotation (degrees); for a "rectangle"
-        the width and height, and its rotation.
+        the height and width, and its rotation.
     win : str
         "circle", "ellipse", "rectangle" (around the center of the cell) or
         "buffer" (around the entire cell).
@@ -393,6 +355,16 @@ def rasterize_win(
         return _rasterize_window(y, p, fun, wp, filename, overwrite, "rasterize_win")
 
     cvars = cvars and z.shape[1] > 1
+    lonlat_buffer = win == "buffer" and y.is_lonlat
+    # the same as in pandas: "std" is the sample standard deviation
+    txt = {"std": "sd"}.get(fun, fun) if isinstance(fun, str) else ""
+    if (txt in ("count", "sum", "mean", "median", "min", "max", "sd", "prod", "first")
+            and not (cvars or kwargs or lonlat_buffer)
+            and all(z[c].dtype.kind in "biuf" for c in z) and not z.isna().any(axis=None)):
+        cols = [z.iloc[:, i].to_numpy(dtype=float) for i in range(z.shape[1])]
+        out = template(y, len(cols), list(z.columns))
+        return raster(out._ptr.rasterizeWin(xy[:, 0], xy[:, 1], cols, win, wp, txt, True,
+                                            spatoptions(filename, overwrite)), "rasterize_win")
 
     def summarize(cell, pnt):
         """One row for each cell in *cell*"""
@@ -417,18 +389,18 @@ def rasterize_win(
     out = template(y, nl, nms)
     empty = template(y, 1)
     e, hy = y.extent, y.yres / 2
-    pts = spat.vect(xy, type="points", crs=self.crs) if win == "buffer" else None
+    pts = spat.vect(xy, type="points", crs=self.crs) if lonlat_buffer else None
     px, py, pid = xy[:, 0].tolist(), xy[:, 1].tolist(), np.arange(len(xy), dtype=float).tolist()
 
     def values(row, nr):
         ys = empty.y_from_row([row, row + nr - 1])
         rb = empty.crop(spat.ext(e.xmin, e.xmax, ys[1] - hy, ys[0] + hy))
-        if win == "buffer":
+        if lonlat_buffer:
             b = rb.init("cell").as_polygons(aggregate=False).buffer(size[0])
             pairs = np.asarray(b.relate(pts, "intersects", pairs=True)).reshape(-1, 2)
             cell, pnt = pairs[:, 0].astype(int), pairs[:, 1].astype(int)
         else:
-            f = rb._ptr.winrect if win == "rectangle" else rb._ptr.wincircle
+            f = {"rectangle": rb._ptr.winrect, "buffer": rb._ptr.winbuffer}.get(win, rb._ptr.wincircle)
             cell, pnt = f(px, py, pid, wp, spatoptions())
             cell, pnt = np.asarray(cell, dtype=int), np.asarray(pnt, dtype=int)
         v = np.full((rb.ncell, nl), float(fill))

@@ -17,6 +17,10 @@ _CPP_FUNS = {
 }
 
 
+_TIME_STEPS = ("years", "months", "dekads", "weeks", "days", "doy", "yearmonths", "yeardekads",
+               "yearweeks", "7days", "10days", "15days")
+
+
 def _opt() -> SpatOptions:
     return SpatOptions()
 
@@ -176,8 +180,9 @@ def tapp(
     ----------
     x : SpatRaster
     index : list or str
-        Group labels of length nlyr, or a time step string such as
-        ``"years"``, ``"months"``, ``"days"``, ``"yearmonths"``.
+        Group labels of length nlyr, or a time step: "years", "months",
+        "dekads", "weeks", "days", "doy" (day of the year), "yearmonths",
+        "yeardekads", "yearweeks", "7days", "10days" or "15days".
     fun : str or callable
         Aggregation function.
     na_rm : bool
@@ -190,31 +195,22 @@ def tapp(
     """
     nl = x.nlyr()
 
-    # Resolve time-based index strings
+    step, geom = "", None
     if isinstance(index, str):
-        if not x.hasTime:
-            raise ValueError("tapp: x has no time stamps")
-        choices = {
-            "years": "years", "months": "months", "days": "days",
-            "yearmonths": "yearmonths", "yearweeks": "yearweeks",
-        }
-        step = choices.get(index.lower(), None)
-        if step is None:
+        from .time import time_offset
+        step = index.lower()
+        if step not in _TIME_STEPS:
             raise ValueError(f"Invalid time step: {index!r}")
-        raw = list(x.time_raw)
-        from datetime import datetime, timezone
-        epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
-        if step == "years":
-            index = [datetime.utcfromtimestamp(t).year for t in raw]
-        elif step == "months":
-            index = [datetime.utcfromtimestamp(t).month for t in raw]
-        elif step == "days":
-            index = [datetime.utcfromtimestamp(t).strftime("%Y-%m-%d") for t in raw]
-        elif step == "yearmonths":
-            index = [datetime.utcfromtimestamp(t).strftime("%Y%m") for t in raw]
-        else:
-            iso = [datetime.utcfromtimestamp(t).isocalendar() for t in raw]
-            index = [f"{i[0]}{i[1]:02d}" for i in iso]
+        # use a copy, because an error message would stay with the object
+        geom = x.geometry(nl, False, True, False, False)
+        offset = time_offset(geom)
+        index = geom.timeIndex(step, offset)
+        if geom.has_error():
+            raise ValueError(f"[tapp] {geom.getError()}")
+        txt = _make_text_fun(fun)
+        if txt is not None:
+            return messages(x.tapp(step, txt, na_rm, offset, spatoptions(filename, overwrite)), "tapp")
+        time, text = geom.time_raw, geom.timeText(step, offset)
 
     index = list(index) if not isinstance(index, list) else index
     if len(index) < nl:
@@ -255,7 +251,18 @@ def tapp(
     if result.shape[1] != len(nms):
         n = result.shape[1] // len(nms)
         nms = [f"{g}_{i}" for g in nms for i in range(n)]
-    return _rast_from_cells(x, result, filename, overwrite, nms)
+    out = _rast_from_cells(x, result, names=nms)
+    if step in ("years", "months", "yearmonths", "days") and len(nms) == len(groups):
+        first = [i[0] for i in groups.values()]
+        if step == "days" and geom.calendar:
+            out.setTimeText([text[i] for i in first], step, geom.calendar)
+        else:
+            out.setTime([time[i] for i in first], step, x.timezone)
+        messages(out, "tapp")
+    if filename:
+        from .write import write
+        return write(out, filename, overwrite=overwrite)
+    return out
 
 
 def xapp(

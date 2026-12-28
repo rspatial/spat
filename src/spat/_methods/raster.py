@@ -976,40 +976,7 @@ def fill_time(self, filename: str = "", overwrite: bool = False) -> Any:
     -------
     SpatRaster
     """
-    import spat
-    if not self.has_time or any(t is None for t in self.time):
-        raise ValueError("[fill_time] there are missing time values")
-    tm = np.array(self._ptr.time_raw, dtype=float)
-    if len(np.unique(tm)) < len(tm):
-        raise ValueError("[fill_time] there are duplicate time values")
-    step, zone = self._ptr.timestep, self._ptr.timezone
-    order = np.argsort(tm)
-    x, tm = self, tm[order]
-    if (np.diff(order) < 0).any():
-        warnings.warn("[fill_time] sorting layers", stacklevel=2)
-        x = self[order.tolist()]
-    if len(tm) > 1:
-        # steps of a month or year do not have a constant number of seconds
-        if step in ("months", "yearmonths", "years"):
-            month = pd.to_datetime(tm, unit="s").to_period("M")
-            v = np.array([p.year * 12 + p.month - 1 for p in month])
-            new = np.arange(v[0], v[-1] + 1, np.diff(v).min())
-            full = np.array([pd.Timestamp(int(i // 12), int(i % 12) + 1, 15, 12).timestamp()
-                             for i in new])
-        else:
-            v = tm
-            new = full = np.arange(tm[0], tm[-1] + 1e-6, np.diff(tm).min())
-        pos = {k: i for i, k in enumerate(v)}
-        idx = [pos.get(k, len(tm)) for k in new]
-        if len(tm) in idx:
-            nms = x.names
-            empty = template(x, 1).init(float("nan"))
-            x = spat.rast([x, empty])[idx]
-            x.names = [nms[i] if i < len(nms) else "" for i in idx]
-        x = x.copy()
-        x._ptr.setTime([int(i) for i in full], step, zone)
-        messages(x._ptr, "fill_time")
-    return x.write(filename, overwrite=overwrite) if filename else x
+    return raster(self._ptr.fillTime(spatoptions(filename, overwrite)), "fill_time")
 
 
 # ── color ───────────────────────────────────────────────────────────────────

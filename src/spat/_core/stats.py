@@ -8,7 +8,7 @@ from typing import Any, List, Optional, Sequence, Union
 import numpy as np
 
 from .._terra import SpatRaster, SpatOptions
-from ._helpers import messages, _read_values
+from ._helpers import messages, spatoptions, _read_values
 
 
 def _opt() -> SpatOptions:
@@ -187,29 +187,7 @@ def is_in(
 
 # ---------------------------------------------------------------------------
 # autocor — spatial autocorrelation (Moran's I / Geary's C)
-# Mirrors R autocor.R: builds entirely from focal + global arithmetic.
 # ---------------------------------------------------------------------------
-
-def _raster_global_nansum(x: SpatRaster) -> float:
-    mat = _read_values_layer_matrix(x)
-    return float(np.nansum(mat[:, 0]))
-
-
-def _raster_global_mean(x: SpatRaster) -> float:
-    mat = _read_values_layer_matrix(x)
-    return float(np.nanmean(mat[:, 0]))
-
-
-def _raster_global_sd(x: SpatRaster) -> float:
-    mat = _read_values_layer_matrix(x)
-    vals = mat[:, 0]
-    return float(np.nanstd(vals, ddof=1))
-
-
-def _raster_count_valid(x: SpatRaster) -> int:
-    mat = _read_values_layer_matrix(x)
-    return int(np.sum(np.isfinite(mat[:, 0])))
-
 
 def _autocor_weight_matrix(w: str) -> np.ndarray:
     t = w.lower()
@@ -243,117 +221,6 @@ def _resolve_weights_moran(w: Optional[Union[str, np.ndarray]]) -> np.ndarray:
     if isinstance(w, str):
         return _autocor_weight_matrix(w)
     return _get_filter_matrix(np.asarray(w, dtype=float))
-
-
-def _global_moran(
-    x: SpatRaster, w: Union[str, np.ndarray, None], filename: str, overwrite: bool
-) -> float:
-    from .arith import _rast_arith_numb, _rast_arith_rast, is_na
-    from .math import ifel
-    from .focal import focal
-
-    wmat = _resolve_weights_moran(w)
-    mu = _raster_global_mean(x)
-    z = messages(_rast_arith_numb(x, mu, "-"), "autocor")
-
-    wz = messages(focal(z, wmat, fun="sum", na_rm=True, na_policy="omit"), "autocor")
-    wZiZj = messages(_rast_arith_rast(wz, z, "*"), "autocor")
-    wZiZj_sum = _raster_global_nansum(wZiZj)
-
-    z2 = messages(_rast_arith_rast(z, z, "*"), "autocor")
-    z2_sum = _raster_global_nansum(z2)
-    if z2_sum == 0.0:
-        return float("nan")
-
-    n_valid = _raster_count_valid(x)
-    zz = messages(ifel(is_na(x), float("nan"), 1.0), "autocor")
-    W_rast = messages(focal(zz, wmat, fun="sum", na_rm=True, na_policy="omit"), "autocor")
-    W_sum = _raster_global_nansum(W_rast)
-    if W_sum == 0.0:
-        return float("nan")
-
-    ns0 = n_valid / W_sum
-    return float(ns0 * wZiZj_sum / z2_sum)
-
-
-def _global_geary(
-    x: SpatRaster, w: Union[str, np.ndarray, None], filename: str, overwrite: bool
-) -> float:
-    from .arith import _rast_arith_numb, _rast_arith_rast, is_na
-    from .math import ifel
-    from .focal import focal
-
-    wmat = _resolve_weights_moran(w)
-    wmat_f = _get_filter_matrix(wmat, warn=False)
-    n_w = wmat_f.shape[0] * wmat_f.shape[1]
-    center_idx = n_w // 2
-
-    def _geary_fun(vals: np.ndarray) -> float:
-        return float(np.nansum((vals - vals[center_idx]) ** 2))
-
-    f = messages(focal(x, wmat_f, fun=_geary_fun, na_rm=True), "autocor")
-    e_ij = _raster_global_nansum(f)
-
-    n_valid = _raster_count_valid(x)
-    xx = messages(ifel(is_na(x), float("nan"), 1.0), "autocor")
-    W_rast = messages(focal(xx, wmat_f, fun="sum", na_rm=True), "autocor")
-    W_sum = _raster_global_nansum(W_rast)
-
-    mu = _raster_global_mean(x)
-    xdiff = messages(_rast_arith_numb(x, mu, "-"), "autocor")
-    xdiff2 = messages(_rast_arith_rast(xdiff, xdiff, "*"), "autocor")
-    z = 2.0 * W_sum * _raster_global_nansum(xdiff2)
-    if z == 0.0:
-        return float("nan")
-
-    return float((n_valid - 1) * e_ij / z)
-
-
-def _local_moran(
-    x: SpatRaster, w: Union[str, np.ndarray, None], filename: str, overwrite: bool
-) -> SpatRaster:
-    from .arith import _rast_arith_numb, _rast_arith_rast, is_na
-    from .math import ifel
-    from .focal import focal
-
-    wmat = _resolve_weights_moran(w)
-    mu = _raster_global_mean(x)
-    z = messages(_rast_arith_numb(x, mu, "-"), "autocor")
-
-    zz = messages(ifel(is_na(x), float("nan"), 1.0), "autocor")
-    W = messages(focal(zz, wmat, fun="sum", na_rm=True), "autocor")
-    fz = messages(focal(z, wmat, fun="sum", na_rm=True), "autocor")
-    lz = messages(_rast_arith_rast(fz, W, "/"), "autocor")
-
-    s2 = _raster_global_sd(x) ** 2
-    if s2 == 0.0:
-        return messages(_rast_arith_numb(x, float("nan"), "*"), "autocor")
-
-    z_scaled = messages(_rast_arith_numb(z, s2, "/"), "autocor")
-    return messages(_rast_arith_rast(z_scaled, lz, "*"), "autocor")
-
-
-def _local_geary(
-    x: SpatRaster, w: Union[str, np.ndarray, None], filename: str, overwrite: bool
-) -> SpatRaster:
-    from .focal import focal
-
-    wmat = _resolve_weights_moran(w)
-    wmat_f = _get_filter_matrix(wmat, warn=False)
-    n_w = wmat_f.shape[0] * wmat_f.shape[1]
-    center_idx = n_w // 2
-
-    def _geary_fun(vals: np.ndarray) -> float:
-        return float(np.nansum((vals - vals[center_idx]) ** 2))
-
-    e_ij = messages(focal(x, wmat_f, fun=_geary_fun, na_rm=True), "autocor")
-    s2 = _raster_global_sd(x) ** 2
-    if s2 == 0.0:
-        from .arith import _rast_arith_numb
-        return messages(_rast_arith_numb(x, float("nan"), "*"), "autocor")
-
-    from .arith import _rast_arith_numb
-    return messages(_rast_arith_numb(e_ij, s2, "/"), "autocor")
 
 
 def _autocor_vect(
@@ -520,16 +387,15 @@ def autocor(
             f"got {method!r}"
         )
 
+    w = _resolve_weights_moran(w)
+    # use a copy, because an error message would stay with the object
+    x = x.deepcopy()
     if global_:
-        if method == "moran":
-            return _global_moran(x, w, filename, overwrite)
-        else:
-            return _global_geary(x, w, filename, overwrite)
-    else:
-        if method == "moran":
-            return _local_moran(x, w, filename, overwrite)
-        else:
-            return _local_geary(x, w, filename, overwrite)
+        out = x.autocor(w.ravel(), *w.shape, method, False, _opt())
+        messages(x, "autocor")
+        return float(out)
+    out = x.autocor_local(w.ravel(), *w.shape, method, spatoptions(filename, overwrite))
+    return messages(out, "autocor")
 
 
 # ---------------------------------------------------------------------------
@@ -542,15 +408,6 @@ _USE_OPTS = (
     "pairwise.complete.obs",
     "masked.complete",
 )
-
-
-def _layer_cor_cpp_use(use: str) -> str:
-    return {
-        "everything": "all.observations",
-        "complete.obs": "complete.observations",
-        "pairwise.complete.obs": "pairwise.complete.observations",
-        "masked.complete": "complete.observations",
-    }[use]
 
 
 def _layer_cor_flat_matrix(
@@ -606,81 +463,6 @@ def _layer_cor_callable(
                 )
             mat[i, j] = mat[j, i] = val
     return mat
-
-
-def _layer_cor_cov(
-    x: SpatRaster,
-    *,
-    use: str,
-    na_rm: bool,
-    as_sample: bool,
-    lyr_names: List[str],
-) -> dict:
-    from .arith import any_na
-    from .generics import mask, ncell
-
-    nl = x.nlyr()
-    n = ncell(x)
-    if use == "complete.obs":
-        x = mask(x, any_na(x))
-
-    vals = _read_values_layer_matrix(x)
-    means = np.full((nl, nl), np.nan, dtype=float)
-    cov = np.full((nl, nl), np.nan, dtype=float)
-    nn = np.full((nl, nl), np.nan, dtype=float)
-
-    for i in range(nl):
-        for j in range(i, nl):
-            vi = vals[:, i]
-            vj = vals[:, j]
-            if use == "pairwise.complete.obs":
-                ok = np.isfinite(vi) & np.isfinite(vj)
-                vi = vi[ok]
-                vj = vj[ok]
-                n_ij = vi.size
-            else:
-                n_ij = n
-            avg_i = float(np.nanmean(vi)) if na_rm else float(np.mean(vi))
-            avg_j = float(np.nanmean(vj)) if na_rm else float(np.mean(vj))
-            prod = (vi - avg_i) * (vj - avg_j)
-            if na_rm:
-                prod = prod[np.isfinite(prod)]
-            denom = n_ij - int(as_sample)
-            v = float(np.sum(prod)) / denom if denom else float("nan")
-            cov[i, j] = cov[j, i] = v
-            means[i, j] = avg_i
-            means[j, i] = avg_j
-            nn[i, j] = nn[j, i] = n_ij
-
-    return {
-        "covariance": cov,
-        "mean": means,
-        "n": nn,
-    }
-
-
-def _layer_cor_weighted_cov(x: SpatRaster, w: SpatRaster, *, use: str, as_sample: bool) -> dict:
-    nl = x.nlyr()
-    v = _read_values_layer_matrix(x)
-    w = _read_values_layer_matrix(w)[:, 0]
-    if use == "complete.obs":
-        # cells with a missing weight, or a missing value in any layer
-        ok = ~(np.isnan(v).any(axis=1) | np.isnan(w))
-        v, w = v[ok], w[ok]
-    total = np.sum if use == "everything" else np.nansum
-    cov, means = np.full((nl, nl), np.nan), np.full((nl, nl), np.nan)
-    for i in range(nl):
-        for j in range(i, nl):
-            a, b, ww = v[:, i], v[:, j], w
-            if use == "pairwise.complete.obs":
-                ok = ~(np.isnan(a) | np.isnan(b))
-                a, b, ww = a[ok], b[ok], w[ok]
-            sumw = total(ww)
-            with np.errstate(invalid="ignore", divide="ignore"):
-                ma, mb = total(a * ww) / sumw, total(b * ww) / sumw
-                cov[i, j] = cov[j, i] = total((a - ma) * (b - mb) * ww) / (sumw - int(as_sample))
-            means[i, j], means[j, i] = ma, mb
-    return {"weighted_covariance": cov, "weighted_mean": means}
 
 
 def layer_cor(
@@ -780,7 +562,7 @@ def layer_cor(
 
     if fun_name == "cor":
         opt = _opt()
-        raw = x.layerCor("cor", _layer_cor_cpp_use(use), bool(as_sample), opt)
+        raw = x.layerCor("cor", use, bool(as_sample), opt)
         x = messages(x, "layer_cor")
         return {
             "correlation": _layer_cor_flat_matrix(raw[0], nl, lyr_names),
@@ -788,13 +570,14 @@ def layer_cor(
             "n": _layer_cor_flat_matrix(raw[2], nl, lyr_names),
         }
 
-    if fun_name == "cov":
-        return _layer_cor_cov(
-            x, use=use, na_rm=na_rm_flag, as_sample=as_sample, lyr_names=lyr_names
-        )
-
-    if fun_name == "weighted.cov":
-        return _layer_cor_weighted_cov(x, w, use=use, as_sample=as_sample)
+    if fun_name in ("cov", "weighted.cov"):
+        if fun_name == "cov":
+            w, nms = SpatRaster(), ("covariance", "mean", "n")
+        else:
+            nms = ("weighted_covariance", "weighted_mean")
+        raw = x.layerCov(w, use, bool(as_sample), _opt())
+        messages(x, "layer_cor")
+        return {k: _layer_cor_flat_matrix(v, nl, lyr_names) for k, v in zip(nms, raw)}
 
     return _layer_cor_callable(
         x,

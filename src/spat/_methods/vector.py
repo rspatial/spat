@@ -576,83 +576,9 @@ def combine_geoms(
     -------
     SpatVector
     """
-    x = self
-    if not (x.is_polygons and y.is_polygons):
-        raise ValueError("[combine_geoms] both objects must have polygons")
-    if x.nrow == 0:
-        return rbind([x, y]) if append else x
-    if y.nrow == 0:
-        return x
-    if x.crs == "" or y.crs == "":
-        raise ValueError("[combine_geoms] both objects must have a crs")
-    if x.crs != y.crs:
-        raise ValueError("[combine_geoms] the crs of the objects is not the same")
-    dx, dy = _values(x), _values(y)
-    x = _set(x, pd.DataFrame({"idx": range(x.nrow)}))
-    y = _set(y, pd.DataFrame({"idy": range(y.nrow)})).erase()
-
-    def ids(v, name):
-        return np.asarray(v[name], dtype=int)
-
-    def drop(v, i):
-        return v[sorted(set(range(v.nrow)) - set(i))] if len(set(i)) < v.nrow else None
-
-    def combine(add, idx, dissolve):
-        add = _set(add, pd.DataFrame({"idx": idx}))
-        z = rbind([x, add]).aggregate("idx", dissolve=dissolve, fun=None, count=False)
-        return _set(z, pd.DataFrame({"idx": ids(z, "idx")}))
-
-    if overlap:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            xy = y.intersect(x)
-        if xy.nrow > 0:
-            a = pd.DataFrame({"idx": ids(xy, "idx"), "idy": ids(xy, "idy"),
-                              "area": xy.expanse()})
-            a = a.sort_values(["idy", "area"], ascending=[True, False]).drop_duplicates("idy")
-            pos = {k: i for i, k in enumerate(ids(y, "idy"))}
-            total = np.asarray(y.expanse())[[pos[k] for k in a["idy"]]]
-            a = a[a["area"].to_numpy() / total >= minover]
-            if len(a) > 0:
-                src = y.erase(x) if erase else y
-                have = {k: i for i, k in enumerate(ids(src, "idy"))} if src.nrow else {}
-                sel = [(have[k], j) for k, j in zip(a["idy"], a["idx"]) if k in have]
-                if sel:
-                    x = combine(src[[i for i, _ in sel]], [j for _, j in sel], dissolve)
-                y = drop(y, [pos[k] for k in a["idy"]])
-
-    if boundary and y is not None:
-        ye = y.erase(x)
-        p = ye.shared_paths(x) if ye.nrow else None
-        if p is not None and p.nrow > 0:
-            q = pd.DataFrame({"id1": ids(p, "id1"), "id2": ids(p, "id2"), "s": p.perim()})
-            q = q.sort_values(["id1", "s"], ascending=[True, False]).drop_duplicates("id1")
-            idy = ids(ye, "idy")[q["id1"].to_numpy()]
-            pos = {k: i for i, k in enumerate(ids(y, "idy"))}
-            rows = [pos[k] for k in idy]
-            src = ye[q["id1"].tolist()] if erase else y[rows]
-            x = combine(src, ids(x, "idx")[q["id2"].to_numpy()], dissolve)
-            y = drop(y, rows)
-
-    if distance and y is not None and maxdist > 0:
-        n = nearest(y, x).values()
-        n = n[n["distance"] <= maxdist]
-        if len(n) > 0:
-            i = n["from_id"].astype(int).tolist()
-            x = combine(y[i], ids(x, "idx")[n["to_id"].to_numpy(dtype=int)], False)
-            y = drop(y, i)
-
-    out = _set(x, dx.iloc[ids(x, "idx")])
-    if append and y is not None:
-        rest = dy.iloc[ids(y, "idy")].reset_index(drop=True)
-        rest_v = y
-        if erase:
-            rest_v = _set(y, pd.DataFrame({"i": range(y.nrow)})).erase(x)
-            if rest_v.nrow == 0:
-                return out
-            rest = rest.iloc[ids(rest_v, "i")]
-        out = rbind([out, _set(rest_v, rest)])
-    return out
+    return wrap(messages(self._ptr.combine_geoms(
+        y._ptr, bool(overlap), bool(boundary), bool(distance), bool(append), float(minover),
+        float(maxdist), bool(dissolve), bool(erase)), "combine_geoms"))
 
 
 # ── files with many geometries ──────────────────────────────────────────────

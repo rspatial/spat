@@ -10,6 +10,8 @@ from .._core._helpers import _get_spat_df
 from ._util import messages, spatoptions, template, unique_names, write_blocks
 
 _FUNS = ["max", "min", "mean", "sum", "notNA", "isNA"]
+# also available in C++ for zones in a raster
+_MORE_FUNS = ["median", "modal", "sd", "std", "prod"]
 
 
 def _labels(z: Any, layer: int = 0) -> Optional[dict]:
@@ -57,7 +59,7 @@ def _zonal_raster(x, z, fun, na_rm, w, wide, as_raster, filename, overwrite):
     nms = unique_names(x.names)
     if w is not None and txt != "mean":
         raise ValueError("[zonal] fun must be 'mean' when using weights")
-    if group or (txt not in _FUNS) or (callable(fun) and txt not in ("max", "min", "mean", "sum")):
+    if (txt not in _FUNS + _MORE_FUNS) or (callable(fun) and txt not in ("max", "min", "mean", "sum")):
         v = pd.DataFrame(np.column_stack([z.values(), x.values()]))
         by = [f"z{i}" for i in range(z.nlyr)]
         v.columns = by + nms
@@ -65,14 +67,22 @@ def _zonal_raster(x, z, fun, na_rm, w, wide, as_raster, filename, overwrite):
             raise ValueError("[zonal] weights can only be used with a single layer of zones")
         out = _apply(fun, v, by, na_rm, nms)
     else:
-        z1 = z._ptr
+        z1, g = z._ptr, template(x, 1)._ptr
+        if group:
+            if w is not None:
+                raise ValueError("[zonal] weights can only be used with a single layer of zones")
+            z1, g = z[[0]]._ptr, z[[1]]._ptr
         if w is not None:
             d = x._ptr.zonal_weighted(z1, w._ptr, bool(na_rm), spatoptions())
         else:
-            d = x._ptr.zonal(z1, template(x, 1)._ptr, txt, bool(na_rm), spatoptions())
+            d = x._ptr.zonal(z1, g, txt, bool(na_rm), spatoptions())
         out = _get_spat_df(messages(d, "zonal"))
-        out = out.iloc[:, [0] + list(range(out.shape[1] - x.nlyr, out.shape[1]))]
-        out.columns = ["z0"] + nms
+        if group:
+            out = out.pivot(index=["zone", "group"], columns="layer", values="value").reset_index()
+            out.columns = ["z0", "z1"] + nms
+        else:
+            out = out.iloc[:, [0] + list(range(out.shape[1] - x.nlyr, out.shape[1]))]
+            out.columns = ["z0"] + nms
 
     if as_raster:
         ids, vals = out.iloc[:, 0].to_numpy(dtype=float), out.iloc[:, 1:].to_numpy(dtype=float)

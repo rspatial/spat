@@ -91,17 +91,24 @@ def _extract_radius(x, y, radius, xy, id, bind, factors) -> "pd.DataFrame":
     return df
 
 
-def _extract_table(x, y, e, na_rm, id, bind, wide) -> "pd.DataFrame":
-    """Count the values by geometry. *e* has all values"""
+def _extract_table(x, y, e, part, factors, id, bind, wide) -> "pd.DataFrame":
+    """*e* has the geometry number, the values of each layer, and the count"""
     import pandas as pd
     from ._helpers import _get_spat_df
+    from .names import _cpp_layer_names
 
     nl = x.nlyr()
-    nms = list(e.columns[1:nl + 1])
-    e.columns = ["ID", *range(nl), *e.columns[nl + 1:]]
+    nms = _cpp_layer_names(x)
+    e = pd.DataFrame(np.array(e, dtype=float).T, columns=["ID", *range(nl), "count"])
     e["ID"] = e["ID"].astype(int)
-    e["count"] = e.iloc[:, nl + 1] if e.shape[1] > nl + 1 else 1
-    e = e.dropna(subset=list(range(nl)))
+    if not part:
+        e["count"] = e["count"].astype(int)
+    if factors and any(x.hasCategories()):
+        from .levels import levels
+        for i, lev in enumerate(levels(x)):
+            if lev is not None:
+                e[i] = e[i].map(dict(zip(lev.iloc[:, 0], lev.iloc[:, 1])))
+        e = e.dropna(subset=list(range(nl)))
     out = e.groupby(["ID", *range(nl)], sort=True)["count"].sum().reset_index()
     if wide and nl == 1:
         out = out.pivot(index="ID", columns=0, values="count").reindex(range(y.nrow())).fillna(0)
@@ -344,9 +351,10 @@ def extract(
         if layer is not None:
             import warnings
             warnings.warn("extract: argument 'layer' is ignored when fun='table'", stacklevel=2)
-        e = extract(x, y, weights=weights, exact=exact, touches=touches, small=small,
-                    factors=factors)
-        return _extract_table(x, y, e, na_rm, id, bind, wide or bind)
+        part = bool(weights) or bool(exact)
+        e = x.extract_table(y, bool(touches), bool(small), bool(weights) and not exact, bool(exact), opt)
+        messages(x, "extract")
+        return _extract_table(x, y, e, part, factors, id, bind, wide or bind)
     if layer is not None:
         layer = _layer_for_each(x, y, layer)
     if fun is not None and geo != "points":

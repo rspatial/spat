@@ -1,13 +1,13 @@
 """Methods of SpatRasterDataset and SpatRasterCollection"""
 from __future__ import annotations
 
-import warnings
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
 import numpy as np
 import pandas as pd
 
 from .._core._helpers import messages, spatoptions
+from .._core.app import _make_text_fun
 from .._wrap import wrap
 from .metadata import _parse_tags
 
@@ -306,31 +306,29 @@ def merge_time(self, fun: Union[str, Callable] = "mean", filename: str = "",
     SpatRaster
     """
     import spat
-    rs = list(self)
-    tms = []
-    for x in rs:
-        if not x.has_time or any(t is None for t in x.time):
-            raise ValueError("[merge_time] there are missing time values")
-        tm = list(x._ptr.time_raw)
-        if len(set(tm)) < len(tm):
-            raise ValueError("[merge_time] there are duplicate time values")
-        if tm != sorted(tm):
-            warnings.warn("[merge_time] sorting layers", stacklevel=2)
-        tms.append(tm)
-    if len({x._ptr.timestep for x in rs}) > 1:
-        warnings.warn("[merge_time] the sub-datasets have different time steps", stacklevel=2)
-    out, times = [], sorted(set(t for tm in tms for t in tm))
-    for t in times:
-        y = [x[[tm.index(t)]] for x, tm in zip(rs, tms) if t in tm]
+    x = self._ptr._ptr.deepcopy()
+    txt = _make_text_fun(fun)
+    if txt is not None:
+        return wrap(messages(x.mergeTime(txt, False, spatoptions(filename, overwrite)), "merge_time"))
+
+    # the (1-based) layer to use for each time stamp, for each sub-dataset; or 0
+    tab = np.array(x.timeTable()[1:], dtype=int).T
+    messages(x, "merge_time")
+    rs, out, start = list(self), [], 0
+    # combine subsequent time stamps that use the same sub-datasets
+    for end in range(1, len(tab) + 1):
+        if end < len(tab) and ((tab[end] > 0) == (tab[start] > 0)).all():
+            continue
+        use = np.flatnonzero(tab[start] > 0)
+        y = [rs[i][(tab[start:end, i] - 1).tolist()] for i in use]
         if len(y) == 1:
             out.append(y[0])
         else:
-            z = spat.rast(y).app(fun)
+            z = spat.sds(y).app(fun)
             z.names = y[0].names
             out.append(z)
-    out = spat.rast(out)
-    out._ptr.setTime([int(i) for i in times], rs[0]._ptr.timestep, rs[0]._ptr.timezone)
-    messages(out._ptr, "merge_time")
+        start = end
+    out = wrap(messages(x.setMergedTime(spat.rast(out)._ptr), "merge_time"))
     return out.write(filename, overwrite=overwrite) if filename else out
 
 

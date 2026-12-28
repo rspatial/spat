@@ -679,6 +679,7 @@ PYBIND11_MODULE(_terra, m) {
         .def("shift",        &SpatVector::shift)
         .def("rescale",      &SpatVector::rescale)
         .def("rotate",       &SpatVector::rotate)
+        .def("combine_geoms", &SpatVector::combine_geoms)
         .def("erase_agg",    &SpatVector::erase_agg)
         .def("erase",
             (SpatVector (SpatVector::*)(SpatVector))(&SpatVector::erase))
@@ -893,11 +894,26 @@ PYBIND11_MODULE(_terra, m) {
         .def_property_readonly("hasUnit",  &SpatRaster::hasUnit)
         .def_property_readonly("hasDepth", &SpatRaster::hasDepth)
         .def_property_readonly("hasTime",  &SpatRaster::hasTime)
-        .def_property_readonly("time_raw", &SpatRaster::getTime)
+        // dates in the standard calendar, also if the data use another calendar
+        .def_property_readonly("time_raw", &SpatRaster::getStandardTime)
         .def_property_readonly("timestep", &SpatRaster::getTimeStep)
         .def_property_readonly("timezone", &SpatRaster::getTimeZone)
+        .def_property_readonly("calendar", &SpatRaster::getCalendar)
+        .def("getTimeParts",  &SpatRaster::getTimeParts)
+        .def("dates_to_time", &SpatRaster::dates_to_time)
 
-        .def("setTime",       &SpatRaster::setTime)
+        // pybind11 does not use the C++ default arguments
+        .def("setTime",       &SpatRaster::setTime,
+            py::arg("time"), py::arg("step"), py::arg("zone"),
+            py::arg("calendar") = std::string(""))
+        // "offset" has the seconds between local time and UTC (empty for UTC)
+        .def("timeValues",    &SpatRaster::timeValues)
+        .def("timeText",      &SpatRaster::timeText)
+        .def("timeIndex",     &SpatRaster::timeIndex)
+        .def("setTimeValues", &SpatRaster::setTimeValues)
+        .def("setTimeText",   &SpatRaster::setTimeText)
+        .def("tapp",          &SpatRaster::tapp)
+        .def("fillTime",      &SpatRaster::fillTime)
         .def("setDepth",      &SpatRaster::setDepth)
         .def("setDepthName",  &SpatRaster::setDepthName)
         .def("setDepthUnit",  &SpatRaster::setDepthUnit)
@@ -962,6 +978,11 @@ PYBIND11_MODULE(_terra, m) {
         .def("adjacent",      &SpatRaster::adjacent)
 
         .def("layerCor",      &SpatRaster::layerCor)
+        .def("layerCov",      &SpatRaster::layerCov)
+        .def("autocor",       &SpatRaster::autocor)
+        .def("autocor_local", &SpatRaster::autocor_local)
+        .def("regress",       &SpatRaster::regress)
+        .def("regress_raster",&SpatRaster::regress_raster)
         .def("global_weighted_mean", &SpatRaster::global_weighted_mean)
 
         .def("subset",    &SpatRaster::subset)
@@ -1057,8 +1078,13 @@ PYBIND11_MODULE(_terra, m) {
         .def("focal",        &SpatRaster::focal)
         .def("focal2",       &SpatRaster::focal2)
         .def("focalValues",  &SpatRaster::focal_values)
+        .def("focalReg",     &SpatRaster::focalReg)
+        .def("focalPairs",   &SpatRaster::focalPairs)
         .def("count",        &SpatRaster::count)
         .def("freq",         &SpatRaster::freq)
+        .def("freq_zones",   &SpatRaster::freq_zones)
+        .def("freq_geom",    &SpatRaster::freq_geom)
+        .def("extract_table",&SpatRaster::extract_table)
         .def("geometry",     &SpatRaster::geometry)
 
         .def("get_aggregates",    &SpatRaster::get_aggregates)
@@ -1099,6 +1125,8 @@ PYBIND11_MODULE(_terra, m) {
         .def("rasterizeWindow", &SpatRaster::rasterizeWindow)
         .def("wincircle",       &SpatRaster::win_circle)
         .def("winrect",         &SpatRaster::win_rect)
+        .def("winbuffer",       &SpatRaster::win_buffer)
+        .def("rasterizeWin",    &SpatRaster::rasterizeWin)
         .def("rgb2col",         &SpatRaster::rgb2col)
         .def("rgb2hsx",         &SpatRaster::rgb2hsx)
         .def("hsx2rgb",         &SpatRaster::hsx2rgb)
@@ -1121,6 +1149,12 @@ PYBIND11_MODULE(_terra, m) {
         .def("terrain",      &SpatRaster::terrain)
         .def("hillshade",    &SpatRaster::hillshade)
         .def("apply",        &SpatRaster::apply)
+        // without the calendar
+        .def("apply", [](SpatRaster &self, std::vector<size_t> ind, std::string fun, bool narm,
+                std::vector<std::string> nms, std::vector<int64_t> time, std::string timestep,
+                std::string timezone, SpatOptions &opt) {
+            return self.apply(ind, fun, narm, nms, time, timestep, timezone, "", opt);
+        })
         .def("rapply",       &SpatRaster::rapply)
         .def("summary",      &SpatRaster::summary)
         .def("summary_numb", &SpatRaster::summary_numb)
@@ -1251,6 +1285,9 @@ PYBIND11_MODULE(_terra, m) {
         .def("crop",      &SpatRasterStack::crop)
         .def("addTag",    &SpatRasterStack::addTag)
         .def("getTags",   &SpatRasterStack::getTags)
+        .def("timeTable", &SpatRasterStack::timeTable)
+        .def("setMergedTime", &SpatRasterStack::setMergedTime)
+        .def("mergeTime", &SpatRasterStack::mergeTime)
     ;
 
     bind_serialize<SpatExtent>(m, "SpatExtent");
