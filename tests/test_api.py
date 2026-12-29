@@ -430,6 +430,7 @@ VECTOR = {
     "as_polygons": lambda d: d.lines.as_polygons(),
     "buffer": lambda d: d.pts.buffer(1000),
     "centroids": lambda d: d.lux.centroids(inside=True),
+    "clean_geom": lambda d: d.lux.clean_geom(),
     "clearance": lambda d: d.lux.clearance(),
     "copy": lambda d: d.lux.copy(),
     "cover": lambda d: d.lux[0:3].cover(d.lux[2:4]),

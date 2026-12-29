@@ -540,6 +540,8 @@ PYBIND11_MODULE(_terra, m) {
         .def("rotate_longitude",    &SpatVector::rotate_longitude)
         .def("line_merge",   &SpatVector::line_merge)
         .def("simplify",     &SpatVector::simplify)
+        .def("simplify_shared", &SpatVector::simplify_shared)
+        .def("clean",        &SpatVector::clean)
         .def("thin_geoms",   &SpatVector::thin_geoms)
         .def("thinNodes",    &SpatVector::thin_nodes)
         .def("sharedPaths",

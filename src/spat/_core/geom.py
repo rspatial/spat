@@ -3,13 +3,18 @@ Vector geometry operations.
 
 Functions operate directly on :class:`SpatVector` objects and cover set
 operations (union, intersect, erase, cover, symmetric difference), geometry
-modification (buffer, hull, simplify, snap, flip, rotate, …), topology
+modification (buffer, hull, simplify, clean, snap, flip, rotate, …), topology
 utilities, and predicates.
 """
 
 from __future__ import annotations
 
+import math
+import warnings
+from numbers import Real
 from typing import Any, List, Optional, Union
+
+import numpy as np
 
 from ._helpers import messages
 from .._terra import SpatExtent, SpatOptions, SpatRaster, SpatVector
@@ -573,32 +578,174 @@ def remove_dup_nodes(x: SpatVector, digits: int = -1) -> SpatVector:
     return messages(x, "remove_dup_nodes")
 
 
+def _is_number(d: Any) -> bool:
+    return isinstance(d, Real) and not isinstance(d, (bool, np.bool_)) and math.isfinite(d)
+
+
 def simplify_geom(
     x: SpatVector,
     tolerance: float = 0.1,
-    preserve_topology: bool = True,
+    preserve_topology: Union[int, bool] = 3,
     make_valid_after: bool = True,
+    algorithm: str = "weighted",
+    fraction: Optional[float] = None,
 ) -> SpatVector:
     """
     Reduce the number of nodes used to represent geometries.
 
+    By default, boundaries that are shared by geometries are simplified only
+    once, so that neighboring polygons still fit together. With
+    ``preserve_topology`` 0 or 1, each geometry is simplified separately. That
+    can create gaps and overlaps between neighbors.
+
+    A boundary is only shared if it has the same nodes in both polygons. If
+    that is not the case, use ``clean_geom`` first.
+
     Args:
-        x: SpatVector of lines or polygons.
+        x: SpatVector of lines or polygons. Points are returned unchanged.
         tolerance: Minimum distance between remaining nodes, in the units of
-            the CRS (degrees for longitude/latitude).
-        preserve_topology: If True, the topological relationships of the
-            output geometries are preserved.
+            the CRS (degrees for longitude/latitude). How it is used depends
+            on ``algorithm`` if ``preserve_topology`` is 2 or 3.
+        preserve_topology: One of:
+
+            * ``0`` (or False) — topology is not preserved. Small polygons
+              can disappear
+            * ``1`` (or True) — the topology of each geometry is preserved,
+              but there can be new gaps and overlaps between geometries
+            * ``2`` — the topology between geometries is also preserved.
+              Small polygons can disappear, and that can leave a gap
+            * ``3`` — as 2, but polygons do not disappear (default). Small
+              parts of a multi-part polygon still can
+
         make_valid_after: If True, ``make_valid`` is run on the result
             to ensure that all output polygons are valid.
+        algorithm: Only used if ``preserve_topology`` is 2 or 3. One of:
+
+            * ``"visvalingam"`` — Visvalingam-Whyatt. Repeatedly removes the
+              node that forms the triangle with the smallest area with its two
+              neighbors. ``tolerance`` is compared with 0.65 times the square
+              root of that area
+            * ``"weighted"`` — as "visvalingam", but sharp corners are removed
+              sooner, which makes smoother boundaries (default)
+            * ``"douglas"`` — Douglas-Peucker. ``tolerance`` is the maximum
+              distance between the original and the simplified boundary. This
+              is also what is used if ``preserve_topology`` is 0 or 1
+
+        fraction: The fraction of the nodes to keep (between 0 and 1), as an
+            alternative to ``tolerance``. Only for ``preserve_topology`` 2 or
+            3. The end points of shared boundaries are always kept, and are
+            not considered in the fraction.
 
     Returns:
         SpatVector with simplified geometries.
     """
-    x = x.simplify(tolerance, preserve_topology)
+    if not (isinstance(preserve_topology, (Real, np.bool_)) and preserve_topology in (0, 1, 2, 3)):
+        raise ValueError("simplify_geom: preserve_topology must be 0, 1, 2, or 3")
+    if x.type() == "points":
+        return x
+    if preserve_topology >= 2:
+        valid = ("weighted", "visvalingam", "douglas")
+        algorithm = str(algorithm).lower()
+        if algorithm not in valid:
+            raise ValueError(f"simplify_geom: algorithm must be one of {valid}")
+        if fraction is None:
+            if not (_is_number(tolerance) and tolerance >= 0):
+                raise ValueError("simplify_geom: tolerance must be a single number that is not negative")
+            fraction = -1
+        else:
+            if not (_is_number(fraction) and 0 <= fraction <= 1):
+                raise ValueError("simplify_geom: fraction must be None or a single number between 0 and 1")
+            tolerance = 0
+        x = x.simplify_shared(float(tolerance), float(fraction), algorithm, bool(preserve_topology == 3))
+        x = messages(x, "simplify_geom")
+        # not if it is not needed, to not change shared boundaries
+        if make_valid_after and not all(is_valid(x)):
+            x = make_valid(x)
+        return x
+    if fraction is not None:
+        raise ValueError("simplify_geom: fraction can only be used if preserve_topology is 2 or 3")
+    x = x.simplify(tolerance, bool(preserve_topology == 1))
     x = messages(x, "simplify_geom")
     if make_valid_after:
         x = make_valid(x)
     return x
+
+
+def clean_geom(
+    x: SpatVector,
+    snap: Optional[float] = None,
+    gap: Optional[float] = None,
+    overlap: str = "largest",
+    outer: bool = False,
+    method: str = "mapshaper",
+) -> SpatVector:
+    """
+    Remove overlaps and small gaps between polygons.
+
+    For polygons that should fit together, such as administrative areas or
+    parcels, but that have boundaries that do not match exactly. Nodes that
+    are nearly the same are snapped together, areas covered by more than one
+    polygon are given to one of them, and narrow gaps between polygons are
+    filled. In the result, neighboring polygons have the same nodes along
+    their shared boundary.
+
+    Overlaps are always removed; do not use this method for polygons that are
+    supposed to overlap, such as species ranges. Holes in a single polygon are
+    also filled if they are narrower than ``gap``. Invalid polygons are first
+    made valid. There is a warning if a geometry is removed because nothing is
+    left of it. z coordinates are not kept.
+
+    Args:
+        x: SpatVector of polygons.
+        snap: Nodes that are within this distance of each other are snapped
+            together. In the units of the CRS (degrees for
+            longitude/latitude). If None, only differences that are due to the
+            limited precision of the numbers are removed. That is also what
+            happens with zero, except that there is no snapping at all with
+            ``method="geos"``.
+        gap: Gaps that are narrower than this are filled. In m if the CRS is
+            longitude/latitude, and in the units of the CRS otherwise. If
+            None, the width is estimated from the length of the line segments.
+            Use zero to keep all gaps.
+        overlap: Which polygon gets an area that is covered by more than one
+            polygon? ``"largest"`` or ``"smallest"`` (by the area of the
+            entire geometry), ``"first"`` or ``"last"`` (by the order in
+            ``x``), or ``"border"`` (the longest shared boundary). "last" is
+            only available with ``method="mapshaper"``, and "border" only with
+            ``method="geos"``.
+        outer: If True, narrow cracks that are open to the outside of the
+            polygons are also closed. This only works for cracks with several
+            nodes along both sides; you can add nodes with ``densify``.
+            Ignored if ``method="geos"``.
+        method: ``"mapshaper"`` or ``"geos"``. "geos" needs GEOS 3.14 or
+            higher, see ``spat.lib_version``. The two methods measure the
+            width of a gap in a different way, so they may not fill the same
+            gaps.
+
+    Returns:
+        SpatVector of polygons.
+    """
+    def get_dist(d: Any, name: str) -> float:
+        if d is None:
+            return -1.0
+        if not (_is_number(d) and d >= 0):
+            raise ValueError(f"clean_geom: {name} must be None or a single number that is not negative")
+        return float(d)
+
+    methods = ("mapshaper", "geos")
+    method = str(method).lower()
+    if method not in methods:
+        raise ValueError(f"clean_geom: method must be one of {methods}")
+    overlaps = ("largest", "smallest", "first", "last", "border")
+    overlap = str(overlap).lower()
+    if overlap not in overlaps:
+        raise ValueError(f"clean_geom: overlap must be one of {overlaps}")
+    snap = get_dist(snap, "snap")
+    gap = get_dist(gap, "gap")
+    if outer and method == "geos":
+        warnings.warn("[clean_geom] outer is ignored with method='geos'", stacklevel=3)
+    x = x.clean(snap, gap, overlap, bool(outer), method)
+    return messages(x, "clean_geom")
 
 
 def thin_nodes(

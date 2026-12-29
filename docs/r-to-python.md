@@ -84,6 +84,7 @@ Use parentheses with `&` and `|`: `(r > 1) & (r < 5)`.
 | `cellFromRowColCombine` | `r.cell_from_row_col_combine()` |
 | `cellFromXY` | `r.cell_from_xy()` |
 | `cellSize` | `r.cell_size()` |
+| `cleanGeom` | `v.clean_geom()` |
 | `clearVSIcache` | `spat.clear_vsi_cache()` |
 | `colFromCell` | `r.col_from_cell()` |
 | `colFromX` | `r.col_from_x()` |

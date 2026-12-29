@@ -174,6 +174,7 @@ class SpatVector(SpatObject):
     make_nodes = method(_geom.make_nodes)
     remove_dup_nodes = method(_geom.remove_dup_nodes)
     simplify_geom = method(_geom.simplify_geom)
+    clean_geom = method(_geom.clean_geom)
     densify = plain(_vector.densify)
     thin_nodes = method(_geom.thin_nodes)
     thin = method(_geom.thin)
