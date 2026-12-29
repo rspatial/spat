@@ -39,7 +39,7 @@ jobs:
       - name: Install spat
         run: |
           python -m pip install --upgrade pip
-          python -m pip install ".[plot]" pytest
+          python -m pip install ".[plot,formula]" pytest
 
       - name: Check the installed package
         # run outside the repository, so that src/ is not used

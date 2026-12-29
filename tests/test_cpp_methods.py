@@ -66,6 +66,7 @@ def test_focal_pairs_and_reg(values):
 
 
 def test_regress(values):
+    pytest.importorskip("patsy")
     x, y = raster(np.nan_to_num(values)), raster(np.nan_to_num(values) ** 2 + 1)
     for z, u in ((np.arange(4.0), None), (x, x.values())):
         for f, k in (("y ~ x", 1), ("y ~ x + I(x ** 2)", 2)):
