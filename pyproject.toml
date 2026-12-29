@@ -6,7 +6,7 @@ build-backend = "scikit_build_core.build"
 [project]
 # PyPI / pip name and import package: spat (see wheel.packages → src/spat/)
 name = "spat"
-version = "0.3.0"
+version = "0.4.0"
 description = "Spatial data analysis with raster and vector data: the Python version of the R package terra"
 readme = "README.md"
 license = { text = "GPL-3.0-or-later" }
